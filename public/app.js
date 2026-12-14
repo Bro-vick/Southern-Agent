@@ -25,6 +25,10 @@ const prompts = [
     label: "Price it in silk",
     text: "How many tins of Southern Silk Sheen Emulsion for a 5m by 4m room, 3m high, two coats, one door and two windows, and what is the sample cost?",
   },
+  {
+    label: "Check silk stock",
+    text: "Do you have Southern Silk Sheen Emulsion in the 4 litre tin, and do you have 8 tins of the 20 litre silk?",
+  },
 ];
 
 function formatNaira(amount) {
@@ -53,7 +57,7 @@ function appendUser(text) {
 function appendPending() {
   const item = document.createElement("li");
   item.className = "bubble pending";
-  item.textContent = "Checking the paint calculator…";
+  item.textContent = "Checking with the tools…";
   transcript.append(item);
   scrollToEnd();
   return item;
@@ -67,21 +71,39 @@ function appendError(text) {
   scrollToEnd();
 }
 
+function stockLabel(tins) {
+  if (tins == null) return "Stock unknown";
+  if (tins === 0) return "Out of stock in the sample warehouse";
+  if (tins === 1) return "1 tin in the sample warehouse";
+  return `${tins} tins in the sample warehouse`;
+}
+
 function toolCard(tool) {
   const card = document.createElement("div");
   card.className = "tool-card";
   const kicker = document.createElement("p");
   kicker.className = "tool-kicker";
-  kicker.textContent = tool.ok ? "Paint calculator · sample price" : "Paint calculator";
   const line = document.createElement("p");
+  const stockCheck = tool.name === "check_stock";
+
+  kicker.textContent = stockCheck
+    ? tool.ok
+      ? "Stock check · sample warehouse"
+      : "Stock check"
+    : tool.ok
+      ? "Paint calculator · sample price"
+      : "Paint calculator";
 
   if (!tool.ok) {
-    line.textContent = tool.error || "The calculator could not finish.";
+    line.textContent = tool.error || (stockCheck ? "The stock check could not finish." : "The calculator could not finish.");
+  } else if (stockCheck && tool.result) {
+    const result = tool.result;
+    line.textContent = `${result.tins_on_hand} on hand · asked for ${result.tins_requested} · ${result.status.split("_").join(" ")}`;
   } else if (tool.result) {
     const result = tool.result;
     line.textContent = `${result.wall_area_m2} m² of wall · ${result.litres_needed} L · ${result.tins_needed} × ${result.tin_litres} L · ${formatNaira(result.total_cost_ngn)}`;
   } else {
-    line.textContent = "Used the calculator.";
+    line.textContent = stockCheck ? "Checked stock." : "Used the calculator.";
   }
 
   card.append(kicker, line);
@@ -92,7 +114,7 @@ function appendAssistant(data) {
   const item = document.createElement("li");
   item.className = "bubble assistant";
   for (const tool of data.tools || []) {
-    if (tool.name === "calculate_paint") item.append(toolCard(tool));
+    if (tool.name === "calculate_paint" || tool.name === "check_stock") item.append(toolCard(tool));
   }
   const reply = document.createElement("p");
   reply.textContent = data.reply || "";
@@ -173,7 +195,7 @@ async function loadProducts() {
       const name = document.createElement("strong");
       name.textContent = `${product.name} · ${product.tin_litres} L`;
       const meta = document.createElement("span");
-      meta.textContent = `${formatNaira(product.price_ngn)} · ${product.coverage_m2_per_litre} m² per litre`;
+      meta.textContent = `${formatNaira(product.price_ngn)} · ${product.coverage_m2_per_litre} m² per litre · ${stockLabel(product.tins_on_hand)}`;
       item.append(name, meta);
       productList.append(item);
     }

@@ -4,6 +4,7 @@ import express from "express";
 import OpenAI from "openai";
 import { runAgent, DEFAULT_MAX_ITERATIONS } from "./agent.js";
 import { getCatalog } from "./catalog.js";
+import { getStock } from "./stock.js";
 import { config } from "./config.js";
 import { buildSystemPrompt } from "./prompt.js";
 import { createTools } from "./tools.js";
@@ -37,11 +38,12 @@ function getClient() {
 
 async function defaultRunChat(history) {
   const catalog = getCatalog();
+  const stock = getStock();
   return runAgent({
     client: getClient(),
     model: config.model,
     messages: [{ role: "system", content: buildSystemPrompt(catalog) }, ...history],
-    tools: createTools(catalog),
+    tools: createTools(catalog, stock),
     maxIterations: DEFAULT_MAX_ITERATIONS,
   });
 }
@@ -111,7 +113,7 @@ function toHttpError(err) {
   };
 }
 
-export function createApp({ runChat = defaultRunChat, catalog = getCatalog() } = {}) {
+export function createApp({ runChat = defaultRunChat, catalog = getCatalog(), stock = getStock() } = {}) {
   const app = express();
   app.disable("x-powered-by");
   app.use(express.json({ limit: "48kb" }));
@@ -125,10 +127,15 @@ export function createApp({ runChat = defaultRunChat, catalog = getCatalog() } =
   });
 
   app.get("/api/products", (_req, res) => {
+    const onHand = new Map(stock.items.map((item) => [item.product_id, item.tins_on_hand]));
     res.json({
       notice: catalog.notice,
+      stock_notice: stock.notice,
       currency: catalog.currency,
-      products: catalog.products,
+      products: catalog.products.map((product) => ({
+        ...product,
+        tins_on_hand: onHand.has(product.id) ? onHand.get(product.id) : null,
+      })),
     });
   });
 

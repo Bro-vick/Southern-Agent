@@ -1,0 +1,151 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { getCatalog } from "./catalog.js";
+
+/**
+ * Sample warehouse lookup. Pure function: no network and no model.
+ * Six tins or fewer, but more than zero, counts as low stock.
+ */
+export const LOW_STOCK_TINS = 6;
+
+export function loadStock(data, catalog) {
+  if (!data || typeof data.notice !== "string" || !data.notice.toLowerCase().includes("sample")) {
+    throw new Error("Stock notice must say this is sample data.");
+  }
+  if (!Array.isArray(data.items) || data.items.length === 0) {
+    throw new Error("Stock needs at least one item.");
+  }
+
+  const ids = new Set();
+  for (const item of data.items) {
+    if (!item || typeof item.product_id !== "string" || item.product_id === "") {
+      throw new Error("Each stock row needs a product_id.");
+    }
+    if (ids.has(item.product_id)) {
+      throw new Error(`Duplicate stock row for ${item.product_id}.`);
+    }
+    ids.add(item.product_id);
+    if (!Number.isInteger(item.tins_on_hand) || item.tins_on_hand < 0) {
+      throw new Error(`${item.product_id} needs a whole number of tins, zero or more.`);
+    }
+  }
+
+  if (catalog?.products) {
+    const catalogIds = new Set(catalog.products.map((product) => product.id));
+    for (const id of catalogIds) {
+      if (!ids.has(id)) throw new Error(`Stock is missing ${id}.`);
+    }
+    for (const id of ids) {
+      if (!catalogIds.has(id)) throw new Error(`Stock lists unknown product ${id}.`);
+    }
+  }
+
+  return data;
+}
+
+let cachedStock;
+
+export function getStock() {
+  if (!cachedStock) {
+    const stockPath = fileURLToPath(new URL("./data/stock.json", import.meta.url));
+    cachedStock = loadStock(JSON.parse(readFileSync(stockPath, "utf8")), getCatalog());
+  }
+  return cachedStock;
+}
+
+function readRequestedTins(value) {
+  if (value == null || value === "") return 1;
+  if (typeof value === "boolean") {
+    throw new Error("tins must be a whole number from 1 to 500.");
+  }
+  const number = typeof value === "number" ? value : typeof value === "string" ? Number(value.trim()) : NaN;
+  if (!Number.isInteger(number) || number < 1 || number > 500) {
+    throw new Error("tins must be a whole number from 1 to 500.");
+  }
+  return number;
+}
+
+function resolveProduct(catalog, productId) {
+  if (productId == null || productId === "") {
+    const choices = catalog.products.map((product) => product.id).join(", ");
+    throw new Error(`product_id is required. Choose one of: ${choices}.`);
+  }
+  if (typeof productId !== "string") {
+    throw new Error("product_id must be a string.");
+  }
+  const product = catalog.products.find((item) => item.id === productId);
+  if (!product) {
+    const choices = catalog.products.map((item) => item.id).join(", ");
+    throw new Error(`Unknown product "${productId}". Choose one of: ${choices}.`);
+  }
+  return product;
+}
+
+function statusFor(onHand, requested) {
+  if (onHand === 0) return "out_of_stock";
+  if (onHand < requested) return "not_enough";
+  if (onHand <= LOW_STOCK_TINS) return "low";
+  return "in_stock";
+}
+
+function tinWord(count) {
+  return count === 1 ? "tin" : "tins";
+}
+
+function buildSummary({ product, onHand, requested, status, shortfall }) {
+  const name = `${product.name} (${product.tin_litres} L)`;
+  const sentences = [`Sample warehouse has ${onHand} ${tinWord(onHand)} of ${name}.`];
+
+  if (status === "out_of_stock") {
+    sentences.push("Nothing is available to sell.");
+  } else if (status === "not_enough") {
+    sentences.push(`That is ${shortfall} ${tinWord(shortfall)} short of the ${requested} ${tinWord(requested)} asked for.`);
+  } else if (status === "low") {
+    sentences.push(`That covers the ${requested} ${tinWord(requested)} asked for, and the level is low (${LOW_STOCK_TINS} or fewer).`);
+  } else {
+    sentences.push(`That covers the ${requested} ${tinWord(requested)} asked for.`);
+  }
+
+  sentences.push("This is sample stock, not a live warehouse count.");
+  return sentences.join(" ");
+}
+
+/**
+ * @param {object} input
+ * @param {{ catalog: { products: object[] }, stock: { notice: string, items: object[] } }} sources
+ */
+export function checkStock(input = {}, { catalog, stock } = {}) {
+  if (!catalog?.products || !stock?.items) {
+    throw new Error("A catalog and a stock list are required.");
+  }
+
+  const product = resolveProduct(catalog, input.product_id);
+  const requested = readRequestedTins(input.tins);
+  const row = stock.items.find((item) => item.product_id === product.id);
+  if (!row) {
+    throw new Error(`No sample stock row for ${product.id}.`);
+  }
+
+  const onHand = row.tins_on_hand;
+  const status = statusFor(onHand, requested);
+  const shortfall = Math.max(0, requested - onHand);
+
+  return {
+    sample_data: true,
+    stock_notice: stock.notice,
+    product: {
+      id: product.id,
+      name: product.name,
+      finish: product.finish,
+      colour: product.colour,
+      tin_litres: product.tin_litres,
+    },
+    tins_on_hand: onHand,
+    tins_requested: requested,
+    can_fill: onHand >= requested,
+    shortfall_tins: shortfall,
+    low_stock_tins: LOW_STOCK_TINS,
+    status,
+    summary: buildSummary({ product, onHand, requested, status, shortfall }),
+  };
+}

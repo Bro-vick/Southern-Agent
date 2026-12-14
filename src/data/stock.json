@@ -1,0 +1,10 @@
+{
+  "notice": "SAMPLE DATA for learning and demos. These are not live Southern Paints warehouse counts.",
+  "items": [
+    { "product_id": "southern-standard-matt-20", "tins_on_hand": 18 },
+    { "product_id": "southern-standard-matt-4", "tins_on_hand": 40 },
+    { "product_id": "southern-silk-20", "tins_on_hand": 6 },
+    { "product_id": "southern-silk-4", "tins_on_hand": 0 },
+    { "product_id": "southern-exterior-20", "tins_on_hand": 11 }
+  ]
+}
