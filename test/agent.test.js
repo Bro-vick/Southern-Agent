@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { buildCompletionParams, runAgent, STEP_LIMIT_MESSAGE } from "../src/agent.js";
 import { getCatalog } from "../src/catalog.js";
+import { getStock } from "../src/stock.js";
 import { createTools } from "../src/tools.js";
 
 function scriptedClient(steps) {
@@ -304,6 +305,96 @@ describe("calculate_paint through the loop", () => {
 
     assert.equal(result.tools[0].ok, false);
     assert.match(result.tools[0].error, /Unknown tool: mix_colour/);
+  });
+});
+
+describe("check_stock through the loop", () => {
+  const tools = createTools(getCatalog(), getStock());
+
+  it("runs the stock tool the model asked for and leaves the calculator alone", async () => {
+    const client = scriptedClient([
+      toolCallResponse("call_stock", "check_stock", { product_id: "southern-silk-4" }),
+      textResponse("The 4 litre silk is out of stock in the sample warehouse."),
+    ]);
+
+    const result = await runAgent({
+      client,
+      model: "test-model",
+      messages: [{ role: "user", content: "Is the 4 litre silk in stock?" }],
+      tools,
+    });
+
+    assert.deepEqual(
+      client.requests[0].tools.map((tool) => tool.function.name),
+      ["calculate_paint", "check_stock"],
+    );
+    assert.equal(result.tools.length, 1);
+    assert.equal(result.tools[0].name, "check_stock");
+    assert.equal(result.tools[0].ok, true);
+    assert.equal(result.tools[0].result.tins_on_hand, 0);
+    assert.equal(result.tools[0].result.status, "out_of_stock");
+    assert.equal(result.reply, "The 4 litre silk is out of stock in the sample warehouse.");
+    const tool = client.requests[1].messages.find((message) => message.role === "tool");
+    assert.equal(tool.name, "check_stock");
+    assert.equal(JSON.parse(tool.content).can_fill, false);
+  });
+
+  it("runs a paint estimate and a stock check in the same turn", async () => {
+    const client = scriptedClient([
+      {
+        choices: [
+          {
+            message: {
+              role: "assistant",
+              content: null,
+              tool_calls: [
+                {
+                  id: "paint",
+                  type: "function",
+                  function: {
+                    name: "calculate_paint",
+                    arguments: JSON.stringify({
+                      length_m: 5,
+                      width_m: 4,
+                      height_m: 3,
+                      coats: 2,
+                      doors: 1,
+                      windows: 2,
+                      product_id: "southern-standard-matt-20",
+                    }),
+                  },
+                },
+                {
+                  id: "stock",
+                  type: "function",
+                  function: {
+                    name: "check_stock",
+                    arguments: JSON.stringify({ product_id: "southern-standard-matt-20", tins: 1 }),
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+      textResponse("You need one tin, and the sample warehouse has 18."),
+    ]);
+
+    const result = await runAgent({
+      client,
+      model: "test-model",
+      messages: [{ role: "user", content: "Price the 5 by 4 by 3 room and tell me if you have the tin." }],
+      tools,
+    });
+
+    assert.equal(result.tools[0].name, "calculate_paint");
+    assert.equal(result.tools[0].result.tins_needed, 1);
+    assert.equal(result.tools[0].result.total_cost_ngn, 36500);
+    assert.equal(result.tools[1].name, "check_stock");
+    assert.equal(result.tools[1].result.tins_on_hand, 18);
+    assert.equal(result.tools[1].result.can_fill, true);
+    const ids = client.requests[1].messages.filter((message) => message.role === "tool").map((message) => message.tool_call_id);
+    assert.deepEqual(ids, ["paint", "stock"]);
   });
 });
 

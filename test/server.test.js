@@ -67,6 +67,11 @@ describe("HTTP API", () => {
       assert.equal(body.currency, "NGN");
       assert.equal(body.products.length, 5);
       assert.equal(body.products[0].price_ngn > 0, true);
+      assert.match(body.stock_notice, /SAMPLE DATA/);
+      const matt = body.products.find((product) => product.id === "southern-standard-matt-20");
+      const silk = body.products.find((product) => product.id === "southern-silk-4");
+      assert.equal(matt.tins_on_hand, 18);
+      assert.equal(silk.tins_on_hand, 0);
     });
   });
 
