@@ -75,3 +75,53 @@ Add an optional ceiling. Do the change yourself, then run the tests. Do not past
 5. Run `npm test`. If a number moved, the assertion message tells you which one.
 
 Then start the app and ask: “Add the ceiling for a 5 by 4 metre room, 3 metres high, two coats of standard matt.” The tool card should show 14.8 litres. If the assistant does the maths in its head instead of calling the tool, the schema description is the first place to look.
+
+## 14 December 2026, PM build
+
+### What was built
+
+A second tool, `check_stock`.
+
+The sample warehouse lives in `src/data/stock.json`, separate from the price list. The lookup itself is `checkStock` in `src/stock.js`. `src/tools.js` now publishes two schemas, and `execute` sends the call to the matching function. The chat page shows the sample counts next to each tin.
+
+The file is marked SAMPLE DATA. These are not live Southern Paints warehouse figures.
+
+Counts you can check by hand:
+
+| Product | Tins | What the tool says for 1 tin |
+| --- | --- | --- |
+| Standard matt, 20 L | 18 | in stock |
+| Standard matt, 4 L | 40 | in stock |
+| Silk, 20 L | 6 | low (6 or fewer, and more than zero) |
+| Silk, 4 L | 0 | out of stock |
+| Exterior acrylic, 20 L | 11 | in stock |
+
+Asking for 20 tins of the 20 L matt is `not_enough`, short by 2, even though 18 would have been "in stock" for a single tin. The status depends on the request, not only on the shelf.
+
+### The idea, in plain words
+
+Yesterday the model had one tool, so "which tool?" was not a real choice. Today it has two. Your loop did not change. It still runs whatever the model asks for. The new skill is giving the model a way to tell the tools apart.
+
+That way is the description on each schema. `calculate_paint` says it estimates a room and does not check the warehouse. `check_stock` says it looks up tins and does not estimate a room. The model reads those sentences and picks. If both descriptions said "help the customer with paint", it would call the wrong one, and the customer would get litres when they asked "do you have it?"
+
+You can see the choice in the test "runs the stock tool the model asked for and leaves the calculator alone". The fake model requests `check_stock` for the 4 L silk. The loop runs that function. The result says 0 tins. `calculate_paint` is offered on the same request, and it is not called, because the model did not ask for it.
+
+A customer can also want both answers: how much paint, and whether you have it. The model may ask for both tools in one turn. The loop runs them in order, appends both results, then asks the model for the reply. That test is "runs a paint estimate and a stock check in the same turn".
+
+The stock number is still not trusted to the model. Zero, six, and eighteen are in the JSON file. A test fails if the 4 L silk stops being out of stock. Same split as the calculator: the model decides *that* a lookup is needed, and your function decides *what* the shelf says.
+
+### Why this matters to an employer
+
+A single-tool demo shows you can call a function. Two tools show you can route. Real assistants do this all day: inventory, pricing, order status, a knowledge article. The routing is not a framework feature. It is the text on the schema, plus a test that the right function ran.
+
+You can say this in an interview: "I kept the warehouse in data, I described the two tools so the model could tell a quantity question from a stock question, and I mocked the model to prove the loop dispatched the one it was asked for." That is a clearer story than "the chatbot knows our stock".
+
+### Try this yourself
+
+The 4 L silk is out of stock on purpose. Put three tins on that shelf and fix the test that will break.
+
+1. In `src/data/stock.json`, change `southern-silk-4` from `0` to `3`.
+2. Run `npm test`. The test named "reports the 4 L silk as out of stock" fails.
+3. Update that test. Three tins is more than zero and not above 6, so one requested tin is `low`, `can_fill` is true, and `tins_on_hand` is 3. The shortfall is 0.
+4. Run `npm test` again.
+5. Start the app and ask: "Do you have the 4 litre Southern Silk Sheen?" The stock card should show 3 on hand and low. If the assistant invents a different number, it skipped `check_stock`. The rule in `src/prompt.js` is the first place to look.
