@@ -1,0 +1,332 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { buildCompletionParams, runAgent, STEP_LIMIT_MESSAGE } from "../src/agent.js";
+import { getCatalog } from "../src/catalog.js";
+import { createTools } from "../src/tools.js";
+
+function scriptedClient(steps) {
+  const requests = [];
+  return {
+    requests,
+    chat: {
+      completions: {
+        async create(params) {
+          requests.push(params);
+          const step = steps[requests.length - 1];
+          if (!step) {
+            throw new Error(`Unexpected model call #${requests.length}`);
+          }
+          return step;
+        },
+      },
+    },
+  };
+}
+
+function textResponse(text) {
+  return { choices: [{ message: { role: "assistant", content: text } }] };
+}
+
+function toolCallResponse(id, name, args, { rawArguments } = {}) {
+  return {
+    choices: [
+      {
+        message: {
+          role: "assistant",
+          content: null,
+          tool_calls: [
+            {
+              id,
+              type: "function",
+              function: {
+                name,
+                arguments: rawArguments ?? JSON.stringify(args),
+              },
+            },
+          ],
+        },
+      },
+    ],
+  };
+}
+
+function fakeTools(execute) {
+  return {
+    definitions: [
+      {
+        type: "function",
+        function: { name: "calculate_paint", description: "Estimate paint.", parameters: { type: "object" } },
+      },
+    ],
+    execute,
+  };
+}
+
+describe("runAgent", () => {
+  it("returns the model text when no tool is requested", async () => {
+    let calls = 0;
+    const client = scriptedClient([textResponse("Silk has a soft sheen. Matt is flat.")]);
+    const result = await runAgent({
+      client,
+      model: "openai/gpt-oss-20b",
+      messages: [{ role: "user", content: "What is silk emulsion?" }],
+      tools: fakeTools(async () => {
+        calls += 1;
+        return { ok: true };
+      }),
+    });
+
+    assert.equal(calls, 0);
+    assert.equal(result.stop, "completed");
+    assert.equal(result.iterations, 1);
+    assert.equal(result.reply, "Silk has a soft sheen. Matt is flat.");
+    assert.equal(result.tools.length, 0);
+    assert.equal(client.requests[0].tools[0].function.name, "calculate_paint");
+    assert.equal(client.requests[0].reasoning_format, "hidden");
+    assert.equal(client.requests[0].reasoning_effort, "low");
+  });
+
+  it("runs the tool the model asked for and sends the result back", async () => {
+    const seen = [];
+    const client = scriptedClient([
+      toolCallResponse("call_1", "calculate_paint", { length_m: 5, width_m: 4, height_m: 3 }),
+      textResponse("You need one 20 litre tin."),
+    ]);
+
+    const result = await runAgent({
+      client,
+      model: "openai/gpt-oss-20b",
+      messages: [{ role: "user", content: "How much paint for a 5 by 4 by 3 room?" }],
+      tools: fakeTools(async (name, args) => {
+        seen.push({ name, args });
+        return { litres_needed: 10.8, tins_needed: 1 };
+      }),
+    });
+
+    assert.deepEqual(seen, [
+      { name: "calculate_paint", args: { length_m: 5, width_m: 4, height_m: 3 } },
+    ]);
+    assert.equal(result.reply, "You need one 20 litre tin.");
+    assert.equal(result.iterations, 2);
+    assert.equal(result.tools[0].ok, true);
+    assert.equal(result.tools[0].result.tins_needed, 1);
+
+    const followUp = client.requests[1].messages;
+    const assistant = followUp.find((message) => message.role === "assistant");
+    const tool = followUp.find((message) => message.role === "tool");
+    assert.equal(assistant.tool_calls[0].id, "call_1");
+    assert.equal(tool.tool_call_id, "call_1");
+    assert.equal(tool.name, "calculate_paint");
+    assert.deepEqual(JSON.parse(tool.content), { litres_needed: 10.8, tins_needed: 1 });
+  });
+
+  it("runs every tool call from the turn before asking the model again", async () => {
+    const seen = [];
+    const client = scriptedClient([
+      {
+        choices: [
+          {
+            message: {
+              role: "assistant",
+              content: null,
+              tool_calls: [
+                { id: "a", type: "function", function: { name: "calculate_paint", arguments: "{\"n\":1}" } },
+                { id: "b", type: "function", function: { name: "calculate_paint", arguments: "{\"n\":2}" } },
+              ],
+            },
+          },
+        ],
+      },
+      textResponse("Both rooms are priced."),
+    ]);
+
+    const result = await runAgent({
+      client,
+      model: "test-model",
+      messages: [{ role: "user", content: "Price two rooms." }],
+      tools: fakeTools(async (_name, args) => {
+        seen.push(args.n);
+        return { n: args.n };
+      }),
+      maxIterations: 4,
+    });
+
+    assert.deepEqual(seen, [1, 2]);
+    assert.equal(result.tools.length, 2);
+    const toolMessages = client.requests[1].messages.filter((message) => message.role === "tool");
+    assert.deepEqual(
+      toolMessages.map((message) => message.tool_call_id),
+      ["a", "b"],
+    );
+  });
+
+  it("sends a tool error back to the model instead of crashing", async () => {
+    const client = scriptedClient([
+      toolCallResponse("call_bad", "calculate_paint", { length_m: 1 }),
+      textResponse("I need the width and height in metres as well."),
+    ]);
+
+    const result = await runAgent({
+      client,
+      model: "test-model",
+      messages: [{ role: "user", content: "Price a 1 metre room." }],
+      tools: fakeTools(async () => {
+        throw new Error("width_m must be a number.");
+      }),
+    });
+
+    assert.equal(result.stop, "completed");
+    assert.equal(result.reply, "I need the width and height in metres as well.");
+    assert.equal(result.tools[0].ok, false);
+    assert.match(result.tools[0].error, /width_m/);
+    const tool = client.requests[1].messages.find((message) => message.role === "tool");
+    assert.deepEqual(JSON.parse(tool.content), { error: "width_m must be a number." });
+  });
+
+  it("reports invalid tool arguments without calling the tool", async () => {
+    let calls = 0;
+    const client = scriptedClient([
+      toolCallResponse("call_json", "calculate_paint", {}, { rawArguments: "{not json" }),
+      textResponse("Please give the length, width, and height again."),
+    ]);
+
+    const result = await runAgent({
+      client,
+      model: "test-model",
+      messages: [{ role: "user", content: "Estimate this room." }],
+      tools: fakeTools(async () => {
+        calls += 1;
+        return { ok: true };
+      }),
+    });
+
+    assert.equal(calls, 0);
+    assert.equal(result.tools[0].ok, false);
+    assert.match(result.tools[0].error, /not valid JSON/);
+    assert.match(result.reply, /length, width, and height/);
+  });
+
+  it("stops at maxIterations when the model keeps calling tools", async () => {
+    const client = scriptedClient([
+      toolCallResponse("c1", "calculate_paint", { length_m: 5 }),
+      toolCallResponse("c2", "calculate_paint", { length_m: 5 }),
+    ]);
+    let calls = 0;
+
+    const result = await runAgent({
+      client,
+      model: "test-model",
+      messages: [{ role: "user", content: "Keep going." }],
+      tools: fakeTools(async () => {
+        calls += 1;
+        return { ok: true };
+      }),
+      maxIterations: 2,
+    });
+
+    assert.equal(result.stop, "max_iterations");
+    assert.equal(result.iterations, 2);
+    assert.equal(result.reply, STEP_LIMIT_MESSAGE);
+    assert.equal(client.requests.length, 2);
+    assert.equal(calls, 2);
+  });
+});
+
+describe("calculate_paint through the loop", () => {
+  const catalog = getCatalog();
+  const tools = createTools(catalog);
+
+  it("prices the sample room from the real calculator", async () => {
+    const client = scriptedClient([
+      toolCallResponse("call_room", "calculate_paint", {
+        length_m: 5,
+        width_m: 4,
+        height_m: 3,
+        coats: 2,
+        doors: 1,
+        windows: 2,
+        product_id: "southern-standard-matt-20",
+      }),
+      textResponse("One 20 litre tin of standard matt comes to ₦36,500 on the sample list."),
+    ]);
+
+    const result = await runAgent({
+      client,
+      model: "openai/gpt-oss-20b",
+      messages: [
+        { role: "system", content: "You help Southern Paints customers." },
+        { role: "user", content: "Price a 5 by 4 by 3 room with 1 door and 2 windows." },
+      ],
+      tools,
+    });
+
+    assert.equal(result.tools[0].ok, true);
+    assert.equal(result.tools[0].result.wall_area_m2, 49);
+    assert.equal(result.tools[0].result.litres_needed, 9.8);
+    assert.equal(result.tools[0].result.tins_needed, 1);
+    assert.equal(result.tools[0].result.total_cost_ngn, 36500);
+    const tool = client.requests[1].messages.find((message) => message.role === "tool");
+    const body = JSON.parse(tool.content);
+    assert.equal(body.total_cost_ngn, 36500);
+    assert.equal(body.sample_data, true);
+  });
+
+  it("turns a bad measurement into an error result the model can explain", async () => {
+    const client = scriptedClient([
+      toolCallResponse("call_zero", "calculate_paint", { length_m: 0, width_m: 4, height_m: 3 }),
+      textResponse("Length has to be greater than zero."),
+    ]);
+
+    const result = await runAgent({
+      client,
+      model: "test-model",
+      messages: [{ role: "user", content: "The length is 0." }],
+      tools,
+    });
+
+    assert.equal(result.tools[0].ok, false);
+    assert.match(result.tools[0].error, /length_m/);
+    assert.equal(result.reply, "Length has to be greater than zero.");
+  });
+
+  it("returns an error result for an unknown tool name", async () => {
+    const client = scriptedClient([
+      toolCallResponse("call_mix", "mix_colour", { colour: "blue" }),
+      textResponse("I can estimate a room, but I cannot mix a custom colour yet."),
+    ]);
+
+    const result = await runAgent({
+      client,
+      model: "test-model",
+      messages: [{ role: "user", content: "Mix me a blue." }],
+      tools,
+    });
+
+    assert.equal(result.tools[0].ok, false);
+    assert.match(result.tools[0].error, /Unknown tool: mix_colour/);
+  });
+});
+
+describe("buildCompletionParams", () => {
+  it("hides gpt-oss reasoning when tools are on", () => {
+    const params = buildCompletionParams({
+      model: "openai/gpt-oss-20b",
+      messages: [],
+      tools: { definitions: [{ type: "function", function: { name: "calculate_paint" } }] },
+    });
+    assert.equal(params.model, "openai/gpt-oss-20b");
+    assert.equal(params.reasoning_format, "hidden");
+    assert.equal(params.reasoning_effort, "low");
+    assert.equal(params.tool_choice, "auto");
+  });
+
+  it("leaves reasoning flags off for other models", () => {
+    const params = buildCompletionParams({
+      model: "test-model",
+      messages: [],
+      tools: { definitions: [] },
+    });
+    assert.equal(params.reasoning_format, undefined);
+    assert.equal(params.tools, undefined);
+  });
+});
