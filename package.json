@@ -1,0 +1,20 @@
+{
+  "name": "southern-agent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Customer and sales assistant for Southern Paints Nigerian Limited. A hand-written tool-calling agent.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "dotenv": "^16.6.1",
+    "express": "^4.21.2",
+    "openai": "^4.104.0"
+  }
+}

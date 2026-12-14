@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#1d5c40" />
+    <title>Southern Agent · Southern Paints</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="masthead">
+        <div class="brand">
+          <span class="mark" aria-hidden="true">SP</span>
+          <div>
+            <p class="eyebrow">Southern Paints Nigerian Limited</p>
+            <h1>Southern Agent</h1>
+          </div>
+        </div>
+        <p class="location">Port Harcourt</p>
+      </header>
+
+      <p id="setup" class="setup" hidden></p>
+
+      <div class="layout">
+        <aside class="panel side">
+          <h2>On the counter today</h2>
+          <ul class="points">
+            <li>Explain matt, silk, and exterior emulsion</li>
+            <li>Work out wall area, litres, and tins</li>
+            <li>Price the room from the sample catalog</li>
+          </ul>
+          <h2>Sample tins</h2>
+          <p id="notice" class="notice">Loading the catalog…</p>
+          <ul id="products" class="products"></ul>
+          <p class="fine-print">
+            Prices are sample data for this project. Confirm with the factory before you quote a customer.
+          </p>
+        </aside>
+
+        <section class="panel chat" aria-label="Chat with Southern Agent">
+          <ol id="transcript" class="transcript" aria-live="polite">
+            <li class="empty" id="empty">
+              Ask for a room estimate, a finish, or a sample price. Measurements in metres work best.
+            </li>
+          </ol>
+          <div id="suggestions" class="suggestions"></div>
+          <form id="composer" class="composer">
+            <label class="visually-hidden" for="message">Message</label>
+            <textarea
+              id="message"
+              rows="2"
+              maxlength="4000"
+              placeholder="Ask about a room, a finish, or a price"
+              required
+            ></textarea>
+            <button class="send" type="submit">Send</button>
+          </form>
+          <p id="model-line" class="model-line"></p>
+        </section>
+      </div>
+    </div>
+    <script src="/app.js"></script>
+  </body>
+</html>

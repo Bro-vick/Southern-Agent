@@ -1,0 +1,202 @@
+const transcript = document.querySelector("#transcript");
+const empty = document.querySelector("#empty");
+const form = document.querySelector("#composer");
+const input = document.querySelector("#message");
+const sendButton = form.querySelector(".send");
+const suggestions = document.querySelector("#suggestions");
+const productList = document.querySelector("#products");
+const notice = document.querySelector("#notice");
+const setup = document.querySelector("#setup");
+const modelLine = document.querySelector("#model-line");
+
+const history = [];
+let busy = false;
+
+const prompts = [
+  {
+    label: "Estimate a room",
+    text: "How much Southern Standard Matt Emulsion for a room 5 metres long, 4 metres wide and 3 metres high, with 1 door and 2 windows?",
+  },
+  {
+    label: "Matt or silk?",
+    text: "What is the difference between your matt emulsion and your silk sheen?",
+  },
+  {
+    label: "Price it in silk",
+    text: "How many tins of Southern Silk Sheen Emulsion for a 5m by 4m room, 3m high, two coats, one door and two windows, and what is the sample cost?",
+  },
+];
+
+function formatNaira(amount) {
+  const whole = Math.round(Number(amount) || 0);
+  const digits = Math.abs(whole).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return `${whole < 0 ? "-" : ""}₦${digits}`;
+}
+
+function scrollToEnd() {
+  transcript.scrollTop = transcript.scrollHeight;
+}
+
+function clearEmpty() {
+  empty?.remove();
+}
+
+function appendUser(text) {
+  const item = document.createElement("li");
+  item.className = "bubble user";
+  item.textContent = text;
+  transcript.append(item);
+  scrollToEnd();
+  return item;
+}
+
+function appendPending() {
+  const item = document.createElement("li");
+  item.className = "bubble pending";
+  item.textContent = "Checking the paint calculator…";
+  transcript.append(item);
+  scrollToEnd();
+  return item;
+}
+
+function appendError(text) {
+  const item = document.createElement("li");
+  item.className = "bubble error";
+  item.textContent = text;
+  transcript.append(item);
+  scrollToEnd();
+}
+
+function toolCard(tool) {
+  const card = document.createElement("div");
+  card.className = "tool-card";
+  const kicker = document.createElement("p");
+  kicker.className = "tool-kicker";
+  kicker.textContent = tool.ok ? "Paint calculator · sample price" : "Paint calculator";
+  const line = document.createElement("p");
+
+  if (!tool.ok) {
+    line.textContent = tool.error || "The calculator could not finish.";
+  } else if (tool.result) {
+    const result = tool.result;
+    line.textContent = `${result.wall_area_m2} m² of wall · ${result.litres_needed} L · ${result.tins_needed} × ${result.tin_litres} L · ${formatNaira(result.total_cost_ngn)}`;
+  } else {
+    line.textContent = "Used the calculator.";
+  }
+
+  card.append(kicker, line);
+  return card;
+}
+
+function appendAssistant(data) {
+  const item = document.createElement("li");
+  item.className = "bubble assistant";
+  for (const tool of data.tools || []) {
+    if (tool.name === "calculate_paint") item.append(toolCard(tool));
+  }
+  const reply = document.createElement("p");
+  reply.textContent = data.reply || "";
+  item.append(reply);
+  transcript.append(item);
+  scrollToEnd();
+}
+
+async function send(text) {
+  if (busy) return;
+  busy = true;
+  sendButton.disabled = true;
+  input.value = "";
+  clearEmpty();
+  const userItem = appendUser(text);
+  const pending = appendPending();
+
+  try {
+    const response = await fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        messages: [...history, { role: "user", content: text }],
+      }),
+    });
+    const data = await response.json().catch(() => ({}));
+    pending.remove();
+    if (!response.ok) {
+      throw new Error(data.error || "The assistant could not answer.");
+    }
+    history.push({ role: "user", content: text });
+    history.push({ role: "assistant", content: data.reply });
+    appendAssistant(data);
+  } catch (error) {
+    pending.remove();
+    userItem.remove();
+    input.value = text;
+    appendError(error.message || "The assistant could not answer.");
+  } finally {
+    busy = false;
+    sendButton.disabled = false;
+    input.focus();
+  }
+}
+
+for (const prompt of prompts) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = prompt.label;
+  button.addEventListener("click", () => {
+    send(prompt.text);
+  });
+  suggestions.append(button);
+}
+
+form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const text = input.value.trim();
+  if (!text) return;
+  send(text);
+});
+
+input.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault();
+    form.requestSubmit();
+  }
+});
+
+async function loadProducts() {
+  try {
+    const response = await fetch("/api/products");
+    const data = await response.json();
+    notice.textContent = data.notice || "";
+    productList.replaceChildren();
+    for (const product of data.products || []) {
+      const item = document.createElement("li");
+      const name = document.createElement("strong");
+      name.textContent = `${product.name} · ${product.tin_litres} L`;
+      const meta = document.createElement("span");
+      meta.textContent = `${formatNaira(product.price_ngn)} · ${product.coverage_m2_per_litre} m² per litre`;
+      item.append(name, meta);
+      productList.append(item);
+    }
+  } catch {
+    notice.textContent = "The sample catalog could not be loaded.";
+  }
+}
+
+async function loadHealth() {
+  try {
+    const response = await fetch("/api/health");
+    const data = await response.json();
+    modelLine.textContent = data.model ? `Model · ${data.model}` : "";
+    if (!data.configured) {
+      setup.hidden = false;
+      setup.textContent =
+        "The model is not connected yet. Copy .env.example to .env, add GROQ_API_KEY, and restart. The sample catalog on this page still loads.";
+    }
+  } catch {
+    modelLine.textContent = "";
+  }
+}
+
+loadProducts();
+loadHealth();
+input.focus();

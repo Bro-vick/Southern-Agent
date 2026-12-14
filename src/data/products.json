@@ -1,0 +1,66 @@
+{
+  "notice": "SAMPLE DATA for learning and demos. These are not live Southern Paints prices, stock levels, or a quotation.",
+  "currency": "NGN",
+  "products": [
+    {
+      "id": "southern-standard-matt-20",
+      "line": "southern-standard-matt",
+      "name": "Southern Standard Matt Emulsion",
+      "finish": "matt",
+      "use": "interior walls",
+      "colour": "Brilliant White",
+      "description": "Flat interior emulsion for everyday walls. It hides small marks and dries without a shine.",
+      "tin_litres": 20,
+      "price_ngn": 36500,
+      "coverage_m2_per_litre": 10
+    },
+    {
+      "id": "southern-standard-matt-4",
+      "line": "southern-standard-matt",
+      "name": "Southern Standard Matt Emulsion",
+      "finish": "matt",
+      "use": "interior walls",
+      "colour": "Brilliant White",
+      "description": "The same interior matt emulsion in a 4 litre tin, for small rooms and touch-ups.",
+      "tin_litres": 4,
+      "price_ngn": 8400,
+      "coverage_m2_per_litre": 10
+    },
+    {
+      "id": "southern-silk-20",
+      "line": "southern-silk",
+      "name": "Southern Silk Sheen Emulsion",
+      "finish": "silk",
+      "use": "interior walls",
+      "colour": "Brilliant White",
+      "description": "Washable interior emulsion with a soft sheen. A better fit for halls, kitchens, and children's rooms.",
+      "tin_litres": 20,
+      "price_ngn": 62000,
+      "coverage_m2_per_litre": 12
+    },
+    {
+      "id": "southern-silk-4",
+      "line": "southern-silk",
+      "name": "Southern Silk Sheen Emulsion",
+      "finish": "silk",
+      "use": "interior walls",
+      "colour": "Brilliant White",
+      "description": "The same washable silk emulsion in a 4 litre tin.",
+      "tin_litres": 4,
+      "price_ngn": 14200,
+      "coverage_m2_per_litre": 12
+    },
+    {
+      "id": "southern-exterior-20",
+      "line": "southern-exterior",
+      "name": "Southern Exterior Acrylic",
+      "finish": "acrylic",
+      "use": "exterior walls",
+      "colour": "Off White",
+      "description": "Water-based acrylic for outside walls. It stands up to rain and sun better than interior matt.",
+      "tin_litres": 20,
+      "price_ngn": 54800,
+      "coverage_m2_per_litre": 8
+    }
+  ]
+}
