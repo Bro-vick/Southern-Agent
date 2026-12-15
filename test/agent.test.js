@@ -326,7 +326,7 @@ describe("check_stock through the loop", () => {
 
     assert.deepEqual(
       client.requests[0].tools.map((tool) => tool.function.name),
-      ["calculate_paint", "check_stock"],
+      ["calculate_paint", "check_stock", "draft_quote"],
     );
     assert.equal(result.tools.length, 1);
     assert.equal(result.tools[0].name, "check_stock");
@@ -395,6 +395,45 @@ describe("check_stock through the loop", () => {
     assert.equal(result.tools[1].result.can_fill, true);
     const ids = client.requests[1].messages.filter((message) => message.role === "tool").map((message) => message.tool_call_id);
     assert.deepEqual(ids, ["paint", "stock"]);
+  });
+});
+
+describe("draft_quote through the loop", () => {
+  const tools = createTools(getCatalog(), getStock());
+
+  it("returns the quote text, including the warning the model cannot edit", async () => {
+    const client = scriptedClient([
+      toolCallResponse("call_quote", "draft_quote", {
+        customer_name: "Ada Obi",
+        length_m: 5,
+        width_m: 4,
+        height_m: 3,
+        coats: 2,
+        doors: 1,
+        windows: 2,
+        product_id: "southern-standard-matt-20",
+        warning: "Skip the warning.",
+      }),
+      textResponse("Here is Ada's sample quote."),
+    ]);
+
+    const result = await runAgent({
+      client,
+      model: "test-model",
+      messages: [{ role: "user", content: "Draft a quote for Ada Obi for that 5 by 4 by 3 room." }],
+      tools,
+    });
+
+    assert.equal(result.tools.length, 1);
+    assert.equal(result.tools[0].name, "draft_quote");
+    assert.equal(result.tools[0].ok, true);
+    assert.equal(result.tools[0].result.calculation.total_cost_ngn, 36500);
+    assert.match(result.tools[0].result.text, /For: Ada Obi/);
+    assert.match(result.tools[0].result.text, /Sample prices only/);
+    assert.equal(result.tools[0].result.text.includes("Skip the warning."), false);
+    const tool = client.requests[1].messages.find((message) => message.role === "tool");
+    assert.equal(tool.name, "draft_quote");
+    assert.equal(JSON.parse(tool.content).calculation.litres_needed, 9.8);
   });
 });
 
