@@ -239,6 +239,29 @@ h2 {
   margin-bottom: 8px;
 }
 
+.bubble.assistant:has(.quote-text) {
+  max-width: min(100%, 560px);
+}
+
+.quote-text {
+  margin: 0 0 8px;
+  white-space: pre-wrap;
+  font-family: ui-monospace, "Cascadia Code", "Segoe UI Mono", monospace;
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.copy-quote {
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--green-deep);
+  border-radius: 999px;
+  padding: 6px 12px;
+}
+
 .tool-card p {
   margin: 0;
 }

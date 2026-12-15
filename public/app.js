@@ -29,6 +29,10 @@ const prompts = [
     label: "Check silk stock",
     text: "Do you have Southern Silk Sheen Emulsion in the 4 litre tin, and do you have 8 tins of the 20 litre silk?",
   },
+  {
+    label: "Draft a quote",
+    text: "Draft a sample quote for Ada Obi. The room is 5 metres long, 4 metres wide and 3 metres high, with 1 door and 2 windows, two coats of Southern Standard Matt Emulsion in the 20 litre tin.",
+  },
 ];
 
 function formatNaira(amount) {
@@ -78,7 +82,43 @@ function stockLabel(tins) {
   return `${tins} tins in the sample warehouse`;
 }
 
+function quoteCard(tool) {
+  const card = document.createElement("div");
+  card.className = "tool-card quote-card";
+  const kicker = document.createElement("p");
+  kicker.className = "tool-kicker";
+  kicker.textContent = tool.ok ? "Sample quote" : "Sample quote";
+  card.append(kicker);
+
+  if (!tool.ok) {
+    const line = document.createElement("p");
+    line.textContent = tool.error || "The quote could not be drafted.";
+    card.append(line);
+    return card;
+  }
+
+  const pre = document.createElement("pre");
+  pre.className = "quote-text";
+  pre.textContent = tool.result?.text || "";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "copy-quote";
+  button.textContent = "Copy quote";
+  button.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(pre.textContent);
+      button.textContent = "Copied";
+    } catch {
+      button.textContent = "Select the quote and copy it";
+    }
+  });
+  card.append(pre, button);
+  return card;
+}
+
 function toolCard(tool) {
+  if (tool.name === "draft_quote") return quoteCard(tool);
+
   const card = document.createElement("div");
   card.className = "tool-card";
   const kicker = document.createElement("p");
@@ -114,7 +154,9 @@ function appendAssistant(data) {
   const item = document.createElement("li");
   item.className = "bubble assistant";
   for (const tool of data.tools || []) {
-    if (tool.name === "calculate_paint" || tool.name === "check_stock") item.append(toolCard(tool));
+    if (tool.name === "calculate_paint" || tool.name === "check_stock" || tool.name === "draft_quote") {
+      item.append(toolCard(tool));
+    }
   }
   const reply = document.createElement("p");
   reply.textContent = data.reply || "";

@@ -1,12 +1,48 @@
 import { calculatePaint, DEFAULT_PRODUCT_ID } from "./paint.js";
+import { draftQuote } from "./quote.js";
 import { checkStock, LOW_STOCK_TINS } from "./stock.js";
 
 /**
  * Tools the model is allowed to ask for.
  * The schema is the contract. The execute function is the implementation.
  */
+function roomProperties(productIds) {
+  return {
+    length_m: {
+      type: "number",
+      description: "Room length in metres.",
+    },
+    width_m: {
+      type: "number",
+      description: "Room width in metres.",
+    },
+    height_m: {
+      type: "number",
+      description: "Room height from floor to ceiling in metres.",
+    },
+    coats: {
+      type: "integer",
+      description: "Number of coats, from 1 to 5. Defaults to 2.",
+    },
+    doors: {
+      type: "integer",
+      description: "Number of doors to subtract. Defaults to 0.",
+    },
+    windows: {
+      type: "integer",
+      description: "Number of windows to subtract. Defaults to 0.",
+    },
+    product_id: {
+      type: "string",
+      enum: productIds,
+      description: `Catalog product id. Omit to use ${DEFAULT_PRODUCT_ID}.`,
+    },
+  };
+}
+
 export function createTools(catalog, stock) {
   const productIds = catalog.products.map((product) => product.id);
+  const room = roomProperties(productIds);
 
   return {
     definitions: [
@@ -14,40 +50,10 @@ export function createTools(catalog, stock) {
         type: "function",
         function: {
           name: "calculate_paint",
-          description: `Estimate paintable wall area, litres, tins, and sample cost for one rectangular room. Measurements are metres. Defaults to product ${DEFAULT_PRODUCT_ID} and 2 coats when those are omitted. Each door is 2 square metres and each window is 1.5 square metres. Ceilings are not included. This does not check the warehouse. Use check_stock for availability.`,
+          description: `Estimate paintable wall area, litres, tins, and sample cost for one rectangular room. Measurements are metres. Defaults to product ${DEFAULT_PRODUCT_ID} and 2 coats when those are omitted. Each door is 2 square metres and each window is 1.5 square metres. Ceilings are not included. This does not check the warehouse. Use check_stock for availability. For a copyable quote document, use draft_quote instead.`,
           parameters: {
             type: "object",
-            properties: {
-              length_m: {
-                type: "number",
-                description: "Room length in metres.",
-              },
-              width_m: {
-                type: "number",
-                description: "Room width in metres.",
-              },
-              height_m: {
-                type: "number",
-                description: "Room height from floor to ceiling in metres.",
-              },
-              coats: {
-                type: "integer",
-                description: "Number of coats, from 1 to 5. Defaults to 2.",
-              },
-              doors: {
-                type: "integer",
-                description: "Number of doors to subtract. Defaults to 0.",
-              },
-              windows: {
-                type: "integer",
-                description: "Number of windows to subtract. Defaults to 0.",
-              },
-              product_id: {
-                type: "string",
-                enum: productIds,
-                description: `Catalog product id. Omit to use ${DEFAULT_PRODUCT_ID}.`,
-              },
-            },
+            properties: room,
             required: ["length_m", "width_m", "height_m"],
             additionalProperties: false,
           },
@@ -76,6 +82,26 @@ export function createTools(catalog, stock) {
           },
         },
       },
+      {
+        type: "function",
+        function: {
+          name: "draft_quote",
+          description:
+            "Write a copyable sample quote for one room. It runs the same paint calculation as calculate_paint, adds the sample warehouse line for the tins on the quote, and always ends with the sample-price warning. Use this when the customer asks for a quote, a written estimate, or text they can copy or send. Do not also call calculate_paint for the same room. For a quick number with no document, use calculate_paint.",
+          parameters: {
+            type: "object",
+            properties: {
+              ...room,
+              customer_name: {
+                type: "string",
+                description: "Name to print on the quote. Omit to use Customer.",
+              },
+            },
+            required: ["length_m", "width_m", "height_m"],
+            additionalProperties: false,
+          },
+        },
+      },
     ],
 
     async execute(name, args) {
@@ -84,6 +110,9 @@ export function createTools(catalog, stock) {
       }
       if (name === "check_stock") {
         return checkStock(args ?? {}, { catalog, stock });
+      }
+      if (name === "draft_quote") {
+        return draftQuote(args ?? {}, { catalog, stock });
       }
       throw new Error(`Unknown tool: ${name}.`);
     },
