@@ -2,7 +2,7 @@
 
 Southern Agent is a customer and sales assistant for Southern Paints Nigerian Limited, a Port Harcourt company that makes emulsion and other water-based paints.
 
-A customer can ask what the finishes are, how much paint a room needs, what that costs on the sample price list, whether the sample warehouse has the tins, and for a quote they can copy. The app is a small Express server, a single-page chat UI, and a tool-calling loop written by hand. No agent framework. The model chooses which tool to call. Node.js does the arithmetic, the stock lookup, and the quote text.
+A customer can ask what the finishes are, how much paint a room needs, what that costs on the sample price list, whether the sample warehouse has the tins, and for a quote they can copy. The app is a small Express server, a single-page chat UI, and a tool-calling loop written by hand. No agent framework. The model chooses which tool to call. Node.js does the arithmetic, the stock lookup, the quote text, and the catalog search.
 
 Catalog prices and warehouse counts are **sample data** for this project. They are not a live price list, a live stock check, or a factory quotation. Confirm figures with the factory before you quote a customer.
 
@@ -12,6 +12,7 @@ Catalog prices and warehouse counts are **sample data** for this project. They a
 - Hand-written agent loop: send the conversation and the tool schema, run any tool the model asks for, append the result, and repeat
 - A step limit, so a model that keeps calling tools cannot loop forever
 - Tool failures come back as data the model can explain, instead of crashing the request
+- `search_products`: find sample catalog rows by the customer's words. Prices and product ids are not pasted into the prompt
 - `calculate_paint`: wall area, litres, tins, and sample cost in naira for a rectangular room
 - `check_stock`: sample warehouse count for one product, including whether a requested number of tins can be filled
 - `draft_quote`: a copyable sample quote for one room, with the paint maths, the warehouse line, and a fixed sample-price warning
@@ -38,9 +39,9 @@ flowchart TD
 
 One estimate usually takes two model calls. The first asks for `calculate_paint`. We run it and append the JSON. The second call sees that JSON and writes the reply. A stock question works the same way with `check_stock`. If the customer wants both a quantity and a yes-or-no on the shelf, the model can ask for both tools in one turn, and the loop runs each of them before the reply. Product questions that need no arithmetic and no count skip the tools and answer from the catalog in the system prompt.
 
-The model chooses from the tool descriptions. `calculate_paint` is the quick estimate. `check_stock` is the shelf. `draft_quote` is the document: it runs the same calculation, adds the warehouse line, and always ends with the sample-price warning. The model is told not to write that document itself.
+The model chooses from the tool descriptions. `search_products` is the catalog lookup. `calculate_paint` is the quick estimate. `check_stock` is the shelf. `draft_quote` is the document: it runs the same calculation, adds the warehouse line, and always ends with the sample-price warning. The model is told not to write that document itself, and not to invent a product id.
 
-The interesting files are `src/agent.js` (the loop), `src/tools.js` (the schemas), `src/paint.js` (the formula), `src/stock.js` (the shelf), and `src/quote.js` (the quote text). None of those imports the OpenAI client. That is why the tests can check a room, a tin count, and a quote with no network.
+The interesting files are `src/agent.js` (the loop), `src/tools.js` (the schemas), `src/search.js` (the catalog lookup), `src/paint.js` (the formula), `src/stock.js` (the shelf), and `src/quote.js` (the quote text). None of those imports the OpenAI client. That is why the tests can check a room, a tin count, a quote, and a search with no network.
 
 ### A room you can check by hand
 
@@ -80,6 +81,10 @@ Asking for 20 tins of the 20 L matt comes back `not_enough`, short by 2.
 
 There is no argument that removes the warning. The chat page shows the quote in a box with a Copy button.
 
+### Product search
+
+`search_products` is how the assistant learns the catalog. A query of `silk` returns the two silk tins and not the matt ones. `washable` matches because that word is only in the silk descriptions. `standard matt 20` ranks the 20 L matt tin first, then the 4 L matt tin. A 20 L tin of another paint can also match the number, further down the list. `gloss` returns no rows. The system prompt in `src/prompt.js` no longer lists product ids or prices. The model has to call the tool, then copy an id into `calculate_paint`, `check_stock`, or `draft_quote`.
+
 ## Project layout
 
 ```
@@ -89,6 +94,7 @@ src/tools.js             calculate_paint and check_stock schemas
 src/paint.js             Area, litres, tins, naira
 src/stock.js             Sample warehouse lookup
 src/quote.js             Copyable sample quote
+src/search.js            Catalog lookup by customer words
 src/data/products.json   Sample catalog
 src/data/stock.json      Sample tin counts
 src/prompt.js            System instructions
@@ -129,7 +135,7 @@ The page works without a key far enough to show the catalog. Sending a message t
 npm test
 ```
 
-`test/paint.test.js` checks the room maths against the table above. `test/stock.test.js` checks the warehouse counts. `test/quote.test.js` checks the quote text and the warning. `test/agent.test.js` feeds a fake model that requests `calculate_paint`, `check_stock`, or `draft_quote`, and checks that the loop runs the tool it was asked for. Nothing in the suite calls Groq.
+`test/paint.test.js` checks the room maths against the table above. `test/stock.test.js` checks the warehouse counts. `test/quote.test.js` checks the quote text and the warning. `test/search.test.js` checks which products a query returns. `test/agent.test.js` feeds a fake model that requests a tool, and checks that the loop runs that tool. Nothing in the suite calls Groq.
 
 GitHub Actions (`.github/workflows/test.yml`) runs `npm test` on Node 20 for every push.
 
@@ -139,7 +145,7 @@ Small features, one at a time. Each one should get a dated note in `LEARNING.md`
 
 - [x] **Stock check tool.** Done in the 14 December 2026 PM build. `check_stock` reads `src/data/stock.json`. The model chooses it, instead of the calculator, when the customer asks about availability.
 - [x] **Quote drafting.** Done in the 15 December 2026 AM build. `draft_quote` writes a copyable sample quote from the paint calculation, with the warehouse line and a fixed sample-price warning.
-- [ ] **Product search.** Look products up with a tool once the catalog is too big to paste into the prompt.
+- [x] **Product search.** Done in the 15 December 2026 PM build. `search_products` looks up the sample catalog. Product rows are no longer pasted into the prompt.
 - [ ] **Conversation memory.** Keep the thread on the server so a refresh does not wipe it. Today the browser resends recent turns and the server keeps nothing.
 - [ ] **Stricter input validation.** The calculator already rejects bad measurements. The chat route can grow clearer limits and error messages.
 - [ ] **Streaming responses.** Show the reply as it is written.

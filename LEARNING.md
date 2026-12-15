@@ -167,3 +167,46 @@ Add who prepared the quote. Keep the warning where it is.
 5. Run `npm test`.
 
 Then ask the app: "Draft a quote for Ada Obi, prepared by Adaeze, for a 5 by 4 by 3 metre room." The copied text should show both names and the sample-price warning.
+
+## 15 December 2026, PM build
+
+### What was built
+
+A fourth tool, `search_products`, in `src/search.js`.
+
+The sample catalog is no longer copied into the system prompt. When someone asks what you sell, how matt differs from silk, or what a tin costs, the model calls `search_products` with their words. The function returns the matching rows, including the product id and the sample price. The other tools still do the maths, the shelf, and the quote. They take a `product_id` the search returned. Guessing an id is rejected.
+
+A few lookups you can check by hand:
+
+| Query | What comes back |
+| --- | --- |
+| `silk` | the 4 L silk tin, then the 20 L silk tin |
+| `washable` | the same two silk tins, because that word is only in their descriptions |
+| `standard matt 20` | the 20 L matt tin first, then the 4 L matt tin. A 20 L tin of another paint can match the number further down |
+| `gloss` | no rows |
+
+Words in the name count for more than the same word buried in a description, so a query that says `20` ranks the 20 L tin ahead of the 4 L tin of the same paint.
+
+### The idea, in plain words
+
+Five products fit in a prompt. Five hundred do not. A long pasted list costs tokens, goes stale, and the model still invents a product that was never in it. The grown-up pattern is retrieval: you keep the catalog in a file, and a tool returns the few rows that match what the customer said.
+
+The model is choosing again, the way it did with stock. This time the choice is "look it up" before "calculate". The lookup is ordinary code. It lowercases the query, splits it into words, and keeps a product when those words appear in the name, the finish, the colour, or the description. A test fails if `silk` starts returning matt. The price in the answer has to come from that result, because `₦36,500` is no longer sitting in the prompt for the model to copy.
+
+That is why `product_id` on the other tools is no longer a menu of every id. The menu was another copy of the catalog. The model is told to pass an id that search just returned.
+
+### Why this matters to an employer
+
+Any assistant that sits on a catalog, a help centre, or a price list runs into this. Stuffing the whole database into the prompt is the demo version. Retrieval is the production version: the model asks, your code searches, the model answers from the rows you handed back. You can say: "I took the products out of the prompt and made the model call a search tool. The test checks that a silk query cannot see the matt tins."
+
+### Try this yourself
+
+Add an optional finish filter so "white" can be narrowed to matt.
+
+1. In `searchProducts`, read an optional string `finish`. When it is missing or blank, keep today's behaviour.
+2. When it is set, keep only products whose `finish` is that word, after lowercasing both sides. Do this before the word scoring, so a matt filter cannot return silk even if the query is `white`.
+3. Add `finish` to the `search_products` schema in `src/tools.js` as an optional string.
+4. Add one test: query `white` with `finish: "matt"` returns the two standard matt tins and no silk tin. Query `white` with no finish still returns the silk tins as well, because their colour is Brilliant White.
+5. Run `npm test`.
+
+Then ask the app: "Show me the white matt tins." The search card should name the matt emulsion and not the silk.
