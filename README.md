@@ -2,7 +2,7 @@
 
 Southern Agent is a customer and sales assistant for Southern Paints Nigerian Limited, a Port Harcourt company that makes emulsion and other water-based paints.
 
-A customer can ask what the finishes are, how much paint a room needs, what that costs on the sample price list, and whether the sample warehouse has the tins. The app is a small Express server, a single-page chat UI, and a tool-calling loop written by hand. No agent framework. The model chooses which tool to call. Node.js does the arithmetic and the stock lookup.
+A customer can ask what the finishes are, how much paint a room needs, what that costs on the sample price list, whether the sample warehouse has the tins, and for a quote they can copy. The app is a small Express server, a single-page chat UI, and a tool-calling loop written by hand. No agent framework. The model chooses which tool to call. Node.js does the arithmetic, the stock lookup, and the quote text.
 
 Catalog prices and warehouse counts are **sample data** for this project. They are not a live price list, a live stock check, or a factory quotation. Confirm figures with the factory before you quote a customer.
 
@@ -14,6 +14,7 @@ Catalog prices and warehouse counts are **sample data** for this project. They a
 - Tool failures come back as data the model can explain, instead of crashing the request
 - `calculate_paint`: wall area, litres, tins, and sample cost in naira for a rectangular room
 - `check_stock`: sample warehouse count for one product, including whether a requested number of tins can be filled
+- `draft_quote`: a copyable sample quote for one room, with the paint maths, the warehouse line, and a fixed sample-price warning
 - Sample emulsion catalog in `src/data/products.json` (matt, silk, and exterior acrylic)
 - Sample warehouse counts in `src/data/stock.json`
 - Tests that mock the model, so `npm test` needs no API key
@@ -37,9 +38,9 @@ flowchart TD
 
 One estimate usually takes two model calls. The first asks for `calculate_paint`. We run it and append the JSON. The second call sees that JSON and writes the reply. A stock question works the same way with `check_stock`. If the customer wants both a quantity and a yes-or-no on the shelf, the model can ask for both tools in one turn, and the loop runs each of them before the reply. Product questions that need no arithmetic and no count skip the tools and answer from the catalog in the system prompt.
 
-The model chooses from the tool descriptions. `calculate_paint` says it does not check the warehouse. `check_stock` says it does not estimate a room. Those two sentences are how it tells the questions apart.
+The model chooses from the tool descriptions. `calculate_paint` is the quick estimate. `check_stock` is the shelf. `draft_quote` is the document: it runs the same calculation, adds the warehouse line, and always ends with the sample-price warning. The model is told not to write that document itself.
 
-The interesting files are `src/agent.js` (the loop), `src/tools.js` (both schemas), `src/paint.js` (the formula), and `src/stock.js` (the shelf). Neither lookup imports the OpenAI client. That is why the tests can check a room and a tin count with no network.
+The interesting files are `src/agent.js` (the loop), `src/tools.js` (the schemas), `src/paint.js` (the formula), `src/stock.js` (the shelf), and `src/quote.js` (the quote text). None of those imports the OpenAI client. That is why the tests can check a room, a tin count, and a quote with no network.
 
 ### A room you can check by hand
 
@@ -71,6 +72,14 @@ The same paint in 4 L tins is 3 tins, **₦25,200**. The ceiling is left out on 
 
 Asking for 20 tins of the 20 L matt comes back `not_enough`, short by 2.
 
+### A quote you can copy
+
+`draft_quote` fills a fixed layout from that same room. For Ada Obi it includes `For: Ada Obi`, 49 m², 9.8 litres, ₦36,500, 18 tins on hand, and this line at the end, every time:
+
+> Sample prices only. This is not a factory quotation. Confirm with Southern Paints in Port Harcourt before you charge a customer.
+
+There is no argument that removes the warning. The chat page shows the quote in a box with a Copy button.
+
 ## Project layout
 
 ```
@@ -79,6 +88,7 @@ src/agent.js             The tool-calling loop
 src/tools.js             calculate_paint and check_stock schemas
 src/paint.js             Area, litres, tins, naira
 src/stock.js             Sample warehouse lookup
+src/quote.js             Copyable sample quote
 src/data/products.json   Sample catalog
 src/data/stock.json      Sample tin counts
 src/prompt.js            System instructions
@@ -119,7 +129,7 @@ The page works without a key far enough to show the catalog. Sending a message t
 npm test
 ```
 
-`test/paint.test.js` checks the room maths against the table above. `test/stock.test.js` checks the warehouse counts. `test/agent.test.js` feeds a fake model that requests `calculate_paint`, `check_stock`, or both, and checks that the loop runs the tool it was asked for. Nothing in the suite calls Groq.
+`test/paint.test.js` checks the room maths against the table above. `test/stock.test.js` checks the warehouse counts. `test/quote.test.js` checks the quote text and the warning. `test/agent.test.js` feeds a fake model that requests `calculate_paint`, `check_stock`, or `draft_quote`, and checks that the loop runs the tool it was asked for. Nothing in the suite calls Groq.
 
 GitHub Actions (`.github/workflows/test.yml`) runs `npm test` on Node 20 for every push.
 
@@ -128,7 +138,7 @@ GitHub Actions (`.github/workflows/test.yml`) runs `npm test` on Node 20 for eve
 Small features, one at a time. Each one should get a dated note in `LEARNING.md`.
 
 - [x] **Stock check tool.** Done in the 14 December 2026 PM build. `check_stock` reads `src/data/stock.json`. The model chooses it, instead of the calculator, when the customer asks about availability.
-- [ ] **Quote drafting.** Turn a calculation into a short quote the customer can copy, with the sample-price warning on it.
+- [x] **Quote drafting.** Done in the 15 December 2026 AM build. `draft_quote` writes a copyable sample quote from the paint calculation, with the warehouse line and a fixed sample-price warning.
 - [ ] **Product search.** Look products up with a tool once the catalog is too big to paste into the prompt.
 - [ ] **Conversation memory.** Keep the thread on the server so a refresh does not wipe it. Today the browser resends recent turns and the server keeps nothing.
 - [ ] **Stricter input validation.** The calculator already rejects bad measurements. The chat route can grow clearer limits and error messages.

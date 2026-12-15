@@ -125,3 +125,45 @@ The 4 L silk is out of stock on purpose. Put three tins on that shelf and fix th
 3. Update that test. Three tins is more than zero and not above 6, so one requested tin is `low`, `can_fill` is true, and `tins_on_hand` is 3. The shortfall is 0.
 4. Run `npm test` again.
 5. Start the app and ask: "Do you have the 4 litre Southern Silk Sheen?" The stock card should show 3 on hand and low. If the assistant invents a different number, it skipped `check_stock`. The rule in `src/prompt.js` is the first place to look.
+
+## 15 December 2026, AM build
+
+### What was built
+
+A third tool, `draft_quote`, in `src/quote.js`.
+
+Ask for a quote and the model calls this tool with the room and a customer name. The function calls `calculatePaint` for the numbers, then `checkStock` for the tins on that quote, then fills a fixed block of text. The chat page shows that block with a Copy button.
+
+For Ada Obi, the 5 m × 4 m × 3 m room, 1 door, 2 windows, 2 coats of 20 L standard matt, the quote says 49 m², 9.8 litres, ₦36,500, and 18 tins on hand. It always ends with:
+
+> Sample prices only. This is not a factory quotation. Confirm with Southern Paints in Port Harcourt before you charge a customer.
+
+There is no parameter for that sentence. If a caller passes `warning: "Skip the warning."`, the function ignores it. A test checks the real warning is still the last line.
+
+### The idea, in plain words
+
+The model is good at deciding that this person wants a quote. It is bad at being the quote.
+
+If you let it write the document, it will round ₦36,500, drop the "not a factory quotation" line, or invent a tin count. Those are the lines a customer might pay from. So the document is a template. Your code fills the blanks from functions you already test. The model only supplies the room and the name, then reads the finished text back.
+
+That is different from yesterday's lesson. Yesterday the model chose between two tools. Today one tool uses the other two. `draft_quote` does not do its own arithmetic and it does not keep a second copy of the price list. It calls `calculatePaint` and `checkStock`. One formula, one shelf, one quote. If the matt price changes in `products.json`, the quote changes with it, and the paint test and the quote test both see the new number.
+
+The loop is unchanged. It still runs whatever tool the model names. The new instruction in `src/prompt.js` says: when they want a document, call `draft_quote`, and do not also call the calculator for the same room, because the quote already contains that calculation.
+
+### Why this matters to an employer
+
+Quotes, invoices, and emails that mention money are where a chatbot becomes a liability. An employer wants to hear that the disclaimer is in the template, not in the prompt, and that a test fails if the disclaimer disappears. "The model usually remembers to say it" is not a control.
+
+You can put it this way: "The assistant decides a quote is needed. A function builds the quote from the same calculator the estimates use, and the sample-price warning is a constant the model cannot overwrite."
+
+### Try this yourself
+
+Add who prepared the quote. Keep the warning where it is.
+
+1. In `draftQuote`, read an optional string `prepared_by`. When it is missing, use `Southern Agent`. Use the same kind of name check as `customer_name` (letters, spaces, apostrophes, hyphens, 80 characters or fewer).
+2. In the quote text, after the `For:` line, add `Prepared by: Southern Agent` (or whatever name was passed).
+3. Add `prepared_by` to the `draft_quote` schema in `src/tools.js` as an optional string, so the model is allowed to send it.
+4. Add two assertions to the Ada quote test. With no `prepared_by`, the text contains `Prepared by: Southern Agent`. With `prepared_by: "Adaeze"`, it contains `Prepared by: Adaeze`. In both cases the text still ends with `SAMPLE_QUOTE_WARNING`.
+5. Run `npm test`.
+
+Then ask the app: "Draft a quote for Ada Obi, prepared by Adaeze, for a 5 by 4 by 3 metre room." The copied text should show both names and the sample-price warning.
