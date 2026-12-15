@@ -1,12 +1,13 @@
 import { calculatePaint, DEFAULT_PRODUCT_ID } from "./paint.js";
 import { draftQuote } from "./quote.js";
+import { DEFAULT_SEARCH_LIMIT, searchProducts } from "./search.js";
 import { checkStock, LOW_STOCK_TINS } from "./stock.js";
 
 /**
  * Tools the model is allowed to ask for.
  * The schema is the contract. The execute function is the implementation.
  */
-function roomProperties(productIds) {
+function roomProperties() {
   return {
     length_m: {
       type: "number",
@@ -34,18 +35,39 @@ function roomProperties(productIds) {
     },
     product_id: {
       type: "string",
-      enum: productIds,
-      description: `Catalog product id. Omit to use ${DEFAULT_PRODUCT_ID}.`,
+      description: `Catalog product id returned by search_products. Do not guess an id. Omit on calculate_paint or draft_quote to use ${DEFAULT_PRODUCT_ID}.`,
     },
   };
 }
 
 export function createTools(catalog, stock) {
-  const productIds = catalog.products.map((product) => product.id);
-  const room = roomProperties(productIds);
+  const room = roomProperties();
 
   return {
     definitions: [
+      {
+        type: "function",
+        function: {
+          name: "search_products",
+          description:
+            "Find sample catalog products by words in the name, finish, colour, use, or description. Call this before you name a price, a finish, or a product id. The catalog is not in the prompt. Prices and ids are only trustworthy when this tool returns them.",
+          parameters: {
+            type: "object",
+            properties: {
+              query: {
+                type: "string",
+                description: "What the customer asked for, such as matt, silk, exterior, or 20 litre.",
+              },
+              limit: {
+                type: "integer",
+                description: `Maximum matches to return, from 1 to 8. Defaults to ${DEFAULT_SEARCH_LIMIT}.`,
+              },
+            },
+            required: ["query"],
+            additionalProperties: false,
+          },
+        },
+      },
       {
         type: "function",
         function: {
@@ -69,8 +91,7 @@ export function createTools(catalog, stock) {
             properties: {
               product_id: {
                 type: "string",
-                enum: productIds,
-                description: "Catalog product id to look up.",
+                description: "Catalog product id returned by search_products. Do not guess an id.",
               },
               tins: {
                 type: "integer",
@@ -105,6 +126,9 @@ export function createTools(catalog, stock) {
     ],
 
     async execute(name, args) {
+      if (name === "search_products") {
+        return searchProducts(args ?? {}, catalog);
+      }
       if (name === "calculate_paint") {
         return calculatePaint(args ?? {}, catalog);
       }

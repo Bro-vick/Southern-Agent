@@ -22,6 +22,10 @@ const prompts = [
     text: "What is the difference between your matt emulsion and your silk sheen?",
   },
   {
+    label: "Find exterior paint",
+    text: "What exterior paint do you have, and what does a 20 litre tin cost on the sample list?",
+  },
+  {
     label: "Price it in silk",
     text: "How many tins of Southern Silk Sheen Emulsion for a 5m by 4m room, 3m high, two coats, one door and two windows, and what is the sample cost?",
   },
@@ -116,8 +120,31 @@ function quoteCard(tool) {
   return card;
 }
 
+function searchCard(tool) {
+  const card = document.createElement("div");
+  card.className = "tool-card";
+  const kicker = document.createElement("p");
+  kicker.className = "tool-kicker";
+  kicker.textContent = "Product search · sample catalog";
+  const line = document.createElement("p");
+  if (!tool.ok) {
+    line.textContent = tool.error || "The product search could not finish.";
+  } else if (tool.result) {
+    const result = tool.result;
+    const names = (result.products || []).map((product) => `${product.name} ${product.tin_litres} L`);
+    line.textContent = result.count
+      ? `${result.count} matches for "${result.query}": ${names.join(", ")}`
+      : `No matches for "${result.query}"`;
+  } else {
+    line.textContent = "Searched the catalog.";
+  }
+  card.append(kicker, line);
+  return card;
+}
+
 function toolCard(tool) {
   if (tool.name === "draft_quote") return quoteCard(tool);
+  if (tool.name === "search_products") return searchCard(tool);
 
   const card = document.createElement("div");
   card.className = "tool-card";
@@ -154,7 +181,7 @@ function appendAssistant(data) {
   const item = document.createElement("li");
   item.className = "bubble assistant";
   for (const tool of data.tools || []) {
-    if (tool.name === "calculate_paint" || tool.name === "check_stock" || tool.name === "draft_quote") {
+    if (tool.name === "calculate_paint" || tool.name === "check_stock" || tool.name === "draft_quote" || tool.name === "search_products") {
       item.append(toolCard(tool));
     }
   }
