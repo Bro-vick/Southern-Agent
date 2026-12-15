@@ -326,7 +326,7 @@ describe("check_stock through the loop", () => {
 
     assert.deepEqual(
       client.requests[0].tools.map((tool) => tool.function.name),
-      ["calculate_paint", "check_stock", "draft_quote"],
+      ["search_products", "calculate_paint", "check_stock", "draft_quote"],
     );
     assert.equal(result.tools.length, 1);
     assert.equal(result.tools[0].name, "check_stock");
@@ -434,6 +434,36 @@ describe("draft_quote through the loop", () => {
     const tool = client.requests[1].messages.find((message) => message.role === "tool");
     assert.equal(tool.name, "draft_quote");
     assert.equal(JSON.parse(tool.content).calculation.litres_needed, 9.8);
+  });
+});
+
+describe("search_products through the loop", () => {
+  const tools = createTools(getCatalog(), getStock());
+
+  it("returns only the silk tins the model asked to look up", async () => {
+    const client = scriptedClient([
+      toolCallResponse("call_search", "search_products", { query: "silk" }),
+      textResponse("Silk sheen comes in 4 L and 20 L on the sample list."),
+    ]);
+
+    const result = await runAgent({
+      client,
+      model: "test-model",
+      messages: [{ role: "user", content: "What silk paint do you have?" }],
+      tools,
+    });
+
+    assert.equal(result.tools.length, 1);
+    assert.equal(result.tools[0].name, "search_products");
+    assert.equal(result.tools[0].ok, true);
+    assert.deepEqual(
+      result.tools[0].result.products.map((product) => product.id),
+      ["southern-silk-4", "southern-silk-20"],
+    );
+    const tool = client.requests[1].messages.find((message) => message.role === "tool");
+    assert.equal(tool.name, "search_products");
+    assert.equal(JSON.parse(tool.content).count, 2);
+    assert.equal(result.reply, "Silk sheen comes in 4 L and 20 L on the sample list.");
   });
 });
 

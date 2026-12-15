@@ -165,12 +165,13 @@ describe("sample catalog", () => {
     assert.throws(() => loadCatalog({ notice: "SAMPLE DATA", products: [] }), /at least one product/);
   });
 
-  it("tells the model to call the calculator and quotes the sample catalog", () => {
+  it("tells the model to search instead of pasting the catalog into the prompt", () => {
     const prompt = buildSystemPrompt(catalog);
+    assert.match(prompt, /search_products/);
     assert.match(prompt, /calculate_paint/);
-    assert.match(prompt, /southern-standard-matt-20/);
-    assert.match(prompt, /₦36,500/);
     assert.match(prompt, /SAMPLE DATA/);
     assert.match(prompt, /Port Harcourt/);
+    assert.doesNotMatch(prompt, /southern-standard-matt-20/);
+    assert.doesNotMatch(prompt, /₦36,500/);
   });
 });
