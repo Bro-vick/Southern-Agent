@@ -9,6 +9,7 @@ import { config } from "./config.js";
 import { createMemoryStore, parseSessionId, parseUserMessage, trimToTokenBudget } from "./memory.js";
 import { buildSystemPrompt } from "./prompt.js";
 import { createTools } from "./tools.js";
+import { validateChatBody } from "./validateChat.js";
 
 const publicDir = fileURLToPath(new URL("../public/", import.meta.url));
 
@@ -161,6 +162,9 @@ export function createApp({
 
   app.post("/api/chat", async (req, res) => {
     try {
+      const checked = validateChatBody(req.body);
+      if (!checked.ok) throw httpError(400, checked.error);
+
       const legacyThread = Array.isArray(req.body?.messages) && req.body.session_id == null;
       if (legacyThread) {
         const history = normalizeIncoming(req.body);

@@ -350,8 +350,14 @@ textarea {
   cursor: progress;
 }
 
+.char-count,
 .model-line {
-  margin: 10px 2px 0;
+  margin: 8px 2px 0;
+}
+
+.char-count {
+  color: var(--muted);
+  font-size: 0.8rem;
 }
 
 .visually-hidden {

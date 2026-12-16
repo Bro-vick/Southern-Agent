@@ -2,6 +2,8 @@ const transcript = document.querySelector("#transcript");
 const form = document.querySelector("#composer");
 const input = document.querySelector("#message");
 const sendButton = form.querySelector(".send");
+const charCount = document.querySelector("#char-count");
+const MAX_CHARS = 500;
 const suggestions = document.querySelector("#suggestions");
 const productList = document.querySelector("#products");
 const notice = document.querySelector("#notice");
@@ -261,6 +263,13 @@ input.addEventListener("keydown", (event) => {
     form.requestSubmit();
   }
 });
+
+function updateCount() {
+  charCount.textContent = `${input.value.length} / ${MAX_CHARS}`;
+}
+
+input.addEventListener("input", updateCount);
+updateCount();
 
 async function loadProducts() {
   try {
