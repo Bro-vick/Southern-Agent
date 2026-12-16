@@ -210,3 +210,47 @@ Add an optional finish filter so "white" can be narrowed to matt.
 5. Run `npm test`.
 
 Then ask the app: "Show me the white matt tins." The search card should name the matt emulsion and not the silk.
+
+## 2026-12-16 — The server remembers the chat
+
+16 December 2026.
+
+### What was built
+
+Conversation memory. The page used to keep the thread in a JavaScript array. Refresh the browser and the array was gone, so the next question had no earlier turns.
+
+Now the server keeps each chat in a `Map` in `src/memory.js`. The first reply includes a `session_id`. The page stores that id in `sessionStorage` and sends it with the next message. The server appends the new line to that session and sends the saved turns to the model. Refresh calls `GET /api/sessions/:id` and draws the same lines again. Restarting the server clears the `Map`. New chat drops the id and starts another session.
+
+The history is capped. Groq's free tier is about 8,000 tokens per minute, and every request resends the thread. We estimate one token as four characters and keep the newest turns that fit in 1,200 tokens, plus a small overhead of 4 per message. Older lines fall off the front. A single message is also limited to 500 characters, and a `session_id` has to be a UUID we issued.
+
+### The idea, in plain words
+
+The model does not remember you between HTTP requests. Each call is a fresh envelope. If the second envelope does not contain the first question, the model cannot know the room size you already gave.
+
+Memory here is not a database and not a trick inside the model. It is a list.
+
+```txt
+You: The room is 5 by 4 by 3.
+Assistant: Noted. Which paint?
+You: Use silk.
+```
+
+On "Use silk" the server puts all three lines in the request. The model can see the room. The loop and the tools are unchanged. We only changed what arrives in `messages` before the loop starts.
+
+A small example of the cap: three messages of 40 characters are 10 tokens each, plus 4 of overhead, so 14 each. A budget of 30 keeps the last two and drops the first. That is `trimToTokenBudget` in `src/memory.js`.
+
+### Why this matters to an employer
+
+A customer does not repeat the room on every message. An assistant that forgets the last turn feels broken, and one that resends an unbounded transcript will trip a rate limit or a bill. The interview line is: "The model is stateless. I store the turns, I send them back on the next request, and I cap the size so one chat cannot use the whole token budget."
+
+Say that the store is in memory on purpose. It is easy to read, and it disappears on restart. A later step would be a database. The idea stays the same.
+
+### Try this yourself
+
+The overhead number is what makes a message "cost" more than its letters.
+
+1. Open the test "drops the oldest turns when the token budget is full" in `test/memory.test.js`. Three messages, budget 30, overhead 4. Two survive.
+2. In that same call, change `overhead: 4` to `overhead: 20`. Each message then costs 10 + 20 = 30. The budget fits only the newest one.
+3. Run `npm test`. Update the expected letters from `["b", "c"]` to `["c"]` so the test describes the new cost.
+4. Run `npm test` again.
+5. Do not change `HISTORY_TOKEN_BUDGET` for this exercise. 1,200 is what the running server uses. The test passes a smaller budget so you can see the cut without writing a huge chat.

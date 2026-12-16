@@ -37,7 +37,7 @@ flowchart TD
     decision -->|No| answer[Final answer to the customer]
 ```
 
-One estimate usually takes two model calls. The first asks for `calculate_paint`. We run it and append the JSON. The second call sees that JSON and writes the reply. A stock question works the same way with `check_stock`. If the customer wants both a quantity and a yes-or-no on the shelf, the model can ask for both tools in one turn, and the loop runs each of them before the reply. Product questions that need no arithmetic and no count skip the tools and answer from the catalog in the system prompt.
+One estimate usually takes two model calls. The first asks for `calculate_paint`. We run it and append the JSON. The second call sees that JSON and writes the reply. A stock question works the same way with `check_stock`. If the customer wants both a quantity and a yes-or-no on the shelf, the model can ask for both tools in one turn, and the loop runs each of them before the reply. Product questions call `search_products`. The catalog is not in the system prompt.
 
 The model chooses from the tool descriptions. `search_products` is the catalog lookup. `calculate_paint` is the quick estimate. `check_stock` is the shelf. `draft_quote` is the document: it runs the same calculation, adds the warehouse line, and always ends with the sample-price warning. The model is told not to write that document itself, and not to invent a product id.
 
@@ -90,7 +90,8 @@ There is no argument that removes the warning. The chat page shows the quote in 
 ```
 src/server.js            Express API and static files
 src/agent.js             The tool-calling loop
-src/tools.js             calculate_paint and check_stock schemas
+src/tools.js             search, paint, stock, and quote schemas
+src/memory.js            In-memory chat sessions
 src/paint.js             Area, litres, tins, naira
 src/stock.js             Sample warehouse lookup
 src/quote.js             Copyable sample quote
@@ -123,7 +124,7 @@ npm start
 
 Open [http://localhost:3000](http://localhost:3000). `npm run dev` restarts the server when you change code. Restart it yourself after you edit `.env`.
 
-The chat request is `POST /api/chat` with `{ "message": "..." }` or a `messages` array of user and assistant turns. The browser resends the recent turns. The server does not store them.
+The chat page sends `POST /api/chat` with the new message and a `session_id`. The server keeps that chat in memory and sends the recent turns to the model, capped at about 1,200 tokens so a request stays inside Groq's roughly 8,000 tokens per minute. Refresh the page and the same session comes back from `GET /api/sessions/:id`. Restart the server and the memory is gone. New chat starts a fresh session.
 
 Try: “How much Southern Standard Matt Emulsion for a room 5 metres long, 4 metres wide and 3 metres high, with 1 door and 2 windows?”
 
@@ -146,7 +147,7 @@ Small features, one at a time. Each one should get a dated note in `LEARNING.md`
 - [x] **Stock check tool.** Done in the 14 December 2026 PM build. `check_stock` reads `src/data/stock.json`. The model chooses it, instead of the calculator, when the customer asks about availability.
 - [x] **Quote drafting.** Done in the 15 December 2026 AM build. `draft_quote` writes a copyable sample quote from the paint calculation, with the warehouse line and a fixed sample-price warning.
 - [x] **Product search.** Done in the 15 December 2026 PM build. `search_products` looks up the sample catalog. Product rows are no longer pasted into the prompt.
-- [ ] **Conversation memory.** Keep the thread on the server so a refresh does not wipe it. Today the browser resends recent turns and the server keeps nothing.
+- [x] **Conversation memory.** Done in the 16 December 2026 build. The server keeps the thread in memory under a session id, and a refresh loads it again. History is capped so a request stays inside Groq's token limit.
 - [ ] **Stricter input validation.** The calculator already rejects bad measurements. The chat route can grow clearer limits and error messages.
 - [ ] **Streaming responses.** Show the reply as it is written.
 - [ ] **Rate limit handling.** Pause and retry when Groq returns 429, instead of failing the turn.
