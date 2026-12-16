@@ -1,5 +1,4 @@
 const transcript = document.querySelector("#transcript");
-const empty = document.querySelector("#empty");
 const form = document.querySelector("#composer");
 const input = document.querySelector("#message");
 const sendButton = form.querySelector(".send");
@@ -9,7 +8,7 @@ const notice = document.querySelector("#notice");
 const setup = document.querySelector("#setup");
 const modelLine = document.querySelector("#model-line");
 
-const history = [];
+const SESSION_KEY = "southern-agent-session";
 let busy = false;
 
 const prompts = [
@@ -50,7 +49,16 @@ function scrollToEnd() {
 }
 
 function clearEmpty() {
-  empty?.remove();
+  document.querySelector("#empty")?.remove();
+}
+
+function showEmpty() {
+  if (document.querySelector("#empty")) return;
+  const item = document.createElement("li");
+  item.className = "empty";
+  item.id = "empty";
+  item.textContent = "Ask for a room estimate, a finish, a sample price, a stock check, or a quote. Measurements in metres work best.";
+  transcript.prepend(item);
 }
 
 function appendUser(text) {
@@ -202,11 +210,13 @@ async function send(text) {
   const pending = appendPending();
 
   try {
+    const sessionId = sessionStorage.getItem(SESSION_KEY);
     const response = await fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        messages: [...history, { role: "user", content: text }],
+        message: text,
+        ...(sessionId ? { session_id: sessionId } : {}),
       }),
     });
     const data = await response.json().catch(() => ({}));
@@ -214,8 +224,7 @@ async function send(text) {
     if (!response.ok) {
       throw new Error(data.error || "The assistant could not answer.");
     }
-    history.push({ role: "user", content: text });
-    history.push({ role: "assistant", content: data.reply });
+    if (data.session_id) sessionStorage.setItem(SESSION_KEY, data.session_id);
     appendAssistant(data);
   } catch (error) {
     pending.remove();
@@ -288,6 +297,36 @@ async function loadHealth() {
   }
 }
 
+document.querySelector("#new-chat").addEventListener("click", () => {
+  sessionStorage.removeItem(SESSION_KEY);
+  transcript.replaceChildren();
+  showEmpty();
+  input.value = "";
+  input.focus();
+});
+
+async function loadSession() {
+  const sessionId = sessionStorage.getItem(SESSION_KEY);
+  if (!sessionId) return;
+  try {
+    const response = await fetch(`/api/sessions/${sessionId}`);
+    if (!response.ok) {
+      sessionStorage.removeItem(SESSION_KEY);
+      return;
+    }
+    const data = await response.json();
+    if (!Array.isArray(data.messages) || data.messages.length === 0) return;
+    clearEmpty();
+    for (const message of data.messages) {
+      if (message.role === "user") appendUser(message.content);
+      if (message.role === "assistant") appendAssistant({ reply: message.content, tools: [] });
+    }
+  } catch {
+    sessionStorage.removeItem(SESSION_KEY);
+  }
+}
+
 loadProducts();
 loadHealth();
+loadSession();
 input.focus();

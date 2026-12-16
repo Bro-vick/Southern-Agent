@@ -6,6 +6,7 @@ import { runAgent, DEFAULT_MAX_ITERATIONS } from "./agent.js";
 import { getCatalog } from "./catalog.js";
 import { getStock } from "./stock.js";
 import { config } from "./config.js";
+import { createMemoryStore, parseSessionId, parseUserMessage, trimToTokenBudget } from "./memory.js";
 import { buildSystemPrompt } from "./prompt.js";
 import { createTools } from "./tools.js";
 
@@ -61,12 +62,12 @@ export function normalizeIncoming(body) {
   for (const message of combined) {
     if (!message || (message.role !== "user" && message.role !== "assistant")) continue;
     if (typeof message.content !== "string") continue;
-    const content = message.content.trim().slice(0, 4000);
-    if (!content) continue;
-    cleaned.push({ role: message.role, content });
+    const parsed = parseUserMessage(message.content);
+    if (!parsed.ok) continue;
+    cleaned.push({ role: message.role, content: parsed.text });
   }
 
-  const recent = cleaned.slice(-20);
+  const recent = trimToTokenBudget(cleaned);
   if (recent.length === 0 || recent.at(-1).role !== "user") {
     throw httpError(400, "Send a message to the assistant.");
   }
@@ -113,7 +114,12 @@ function toHttpError(err) {
   };
 }
 
-export function createApp({ runChat = defaultRunChat, catalog = getCatalog(), stock = getStock() } = {}) {
+export function createApp({
+  runChat = defaultRunChat,
+  catalog = getCatalog(),
+  stock = getStock(),
+  memory = createMemoryStore(),
+} = {}) {
   const app = express();
   app.disable("x-powered-by");
   app.use(express.json({ limit: "48kb" }));
@@ -139,16 +145,57 @@ export function createApp({ runChat = defaultRunChat, catalog = getCatalog(), st
     });
   });
 
+  app.get("/api/sessions/:id", (req, res) => {
+    const parsed = parseSessionId(req.params.id);
+    if (!parsed.ok) {
+      res.status(400).json({ error: parsed.error });
+      return;
+    }
+    const messages = memory.read(parsed.id);
+    if (!messages) {
+      res.status(404).json({ error: "That chat is not in memory. Starting the server again clears it." });
+      return;
+    }
+    res.json({ session_id: parsed.id, messages });
+  });
+
   app.post("/api/chat", async (req, res) => {
     try {
-      const history = normalizeIncoming(req.body);
-      const result = await runChat(history);
-      res.json({
-        reply: result.reply,
-        iterations: result.iterations,
-        stop: result.stop,
-        tools: Array.isArray(result.tools) ? result.tools.map(publicTool) : [],
-      });
+      const legacyThread = Array.isArray(req.body?.messages) && req.body.session_id == null;
+      if (legacyThread) {
+        const history = normalizeIncoming(req.body);
+        const result = await runChat(history);
+        res.json({
+          reply: result.reply,
+          iterations: result.iterations,
+          stop: result.stop,
+          tools: Array.isArray(result.tools) ? result.tools.map(publicTool) : [],
+        });
+        return;
+      }
+
+      const parsedMessage = parseUserMessage(req.body?.message);
+      if (!parsedMessage.ok) throw httpError(400, parsedMessage.error);
+      const parsedId = parseSessionId(req.body?.session_id);
+      if (!parsedId.ok) throw httpError(400, parsedId.error);
+
+      const sessionId = parsedId.id ?? memory.createId();
+      const history = memory.add(sessionId, { role: "user", content: parsedMessage.text });
+      try {
+        const result = await runChat(history);
+        const reply = typeof result.reply === "string" ? result.reply : "";
+        memory.add(sessionId, { role: "assistant", content: reply.slice(0, 2000) });
+        res.json({
+          reply,
+          session_id: sessionId,
+          iterations: result.iterations,
+          stop: result.stop,
+          tools: Array.isArray(result.tools) ? result.tools.map(publicTool) : [],
+        });
+      } catch (err) {
+        memory.dropLast(sessionId);
+        throw err;
+      }
     } catch (err) {
       const httpError = toHttpError(err);
       res.status(httpError.status).json({ error: httpError.error });
