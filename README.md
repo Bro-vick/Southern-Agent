@@ -12,6 +12,7 @@ Catalog prices and warehouse counts are **sample data** for this project. They a
 - Hand-written agent loop: send the conversation and the tool schema, run any tool the model asks for, append the result, and repeat
 - A step limit, so a model that keeps calling tools cannot loop forever
 - Tool failures come back as data the model can explain, instead of crashing the request
+- Chat input is checked before the model runs: the message must be plain text, at most 500 characters, and a thread can hold at most 30 turns
 - `search_products`: find sample catalog rows by the customer's words. Prices and product ids are not pasted into the prompt
 - `calculate_paint`: wall area, litres, tins, and sample cost in naira for a rectangular room
 - `check_stock`: sample warehouse count for one product, including whether a requested number of tins can be filled
@@ -92,6 +93,7 @@ src/server.js            Express API and static files
 src/agent.js             The tool-calling loop
 src/tools.js             search, paint, stock, and quote schemas
 src/memory.js            In-memory chat sessions
+src/validateChat.js      Chat request checks, before the model
 src/paint.js             Area, litres, tins, naira
 src/stock.js             Sample warehouse lookup
 src/quote.js             Copyable sample quote
@@ -148,7 +150,7 @@ Small features, one at a time. Each one should get a dated note in `LEARNING.md`
 - [x] **Quote drafting.** Done in the 15 December 2026 AM build. `draft_quote` writes a copyable sample quote from the paint calculation, with the warehouse line and a fixed sample-price warning.
 - [x] **Product search.** Done in the 15 December 2026 PM build. `search_products` looks up the sample catalog. Product rows are no longer pasted into the prompt.
 - [x] **Conversation memory.** Done in the 16 December 2026 build. The server keeps the thread in memory under a session id, and a refresh loads it again. History is capped so a request stays inside Groq's token limit.
-- [ ] **Stricter input validation.** The calculator already rejects bad measurements. The chat route can grow clearer limits and error messages.
+- [x] **Stricter input validation.** Done in the 16 December 2026 PM build. `validateChatBody` checks the chat request before the model runs and names the field that failed. Room measurements are still checked inside `calculate_paint`.
 - [ ] **Streaming responses.** Show the reply as it is written.
 - [ ] **Rate limit handling.** Pause and retry when Groq returns 429, instead of failing the turn.
 

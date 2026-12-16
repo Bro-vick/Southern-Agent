@@ -254,3 +254,52 @@ The overhead number is what makes a message "cost" more than its letters.
 3. Run `npm test`. Update the expected letters from `["b", "c"]` to `["c"]` so the test describes the new cost.
 4. Run `npm test` again.
 5. Do not change `HISTORY_TOKEN_BUDGET` for this exercise. 1,200 is what the running server uses. The test passes a smaller budget so you can see the cut without writing a huge chat.
+
+## 2026-12-16 (PM) — Check the request before the model sees it
+
+16 December 2026, evening.
+
+### What was built
+
+Stricter input validation on `POST /api/chat`.
+
+The paint calculator already refuses a room length of zero. That check runs only after the model has called `calculate_paint`. This change runs earlier. `validateChatBody` in `src/validateChat.js` looks at the JSON body and either lets it through or returns one sentence about what is wrong. The route turns that sentence into HTTP 400 and does not call Groq.
+
+The checks are small:
+
+- The body has to be a JSON object, not a list.
+- `message` has to be text. A number is rejected with "message must be text."
+- The text has to be non-empty, at most 500 characters, and free of control characters. Newlines are allowed.
+- `messages`, when you send a thread, has to be a list of at most 30 turns, and each user or assistant turn needs text.
+- A `system` turn is still allowed in the list so the route can drop it. That part did not change.
+
+The box on the page now stops at 500 characters and shows a count, the same limit the server enforces.
+
+### The idea, in plain words
+
+A route is a door. Validation is the person at the door with a short list. If the request is the wrong shape, you say what is wrong and you stop. You do not ask the model to guess what a number in the message field was supposed to mean.
+
+That is a different moment from tool errors. A tool error happens in the middle of the loop, and we hand it back so the model can explain it. A validation error happens before the loop. There is no model call, so there is no token spent and no half-written session.
+
+A small example:
+
+```json
+{ "message": 12 }
+```
+
+The response is `400` and the body is `{ "error": "message must be text." }`. The test "does not call the model when the message is not text" fails if `runChat` runs anyway.
+
+### Why this matters to an employer
+
+Every public endpoint gets bad input: a form bug, a script, a client that sends the wrong type. Employers want the failure to be boring. Status 400, a sentence that names the field, and no work done downstream. You can say: "I validate the chat body in one function before the agent loop. The test uses a fake model and checks that the fake is never called."
+
+### Try this yourself
+
+Add a minimum length, so a one-letter message is not enough.
+
+1. In `validateChatBody`, after the message has passed `checkText`, reject it when the trimmed text is shorter than 2 characters. Use the sentence `Say a little more than one character.`
+2. Add a test in `test/validateChat.test.js` that `{ message: "k" }` fails with that sentence, and that `{ message: "ok" }` still passes.
+3. Run `npm test`. The new test fails until the check exists, then it passes.
+4. Do not change the 500-character maximum. That limit stays.
+
+Then try the page: the counter should move as you type, and it should stop at 500.
