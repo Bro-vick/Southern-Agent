@@ -303,3 +303,51 @@ Add a minimum length, so a one-letter message is not enough.
 4. Do not change the 500-character maximum. That limit stays.
 
 Then try the page: the counter should move as you type, and it should stop at 500.
+
+## 2026-12-23 (AM) — Show the reply as it is written
+
+23 December 2026, morning.
+
+### What was built
+
+Streaming responses.
+
+Until now the page waited for the whole answer, then drew it in one go. `runAgent` can now ask the model for a stream. `collectStream` in `src/agent.js` reads the chunks. Each piece of the final answer is an event `{ type: "text", text }`. The chat route, when the body says `"stream": true`, writes those events as server-sent events:
+
+```txt
+event: text
+data: {"type":"text","text":"You "}
+
+event: text
+data: {"type":"text","text":"need one tin."}
+
+event: done
+data: {"reply":"You need one tin.","session_id":"..."}
+```
+
+The page appends each `text` onto the assistant bubble. `done` still carries the full reply and the session id, so memory works the same way.
+
+Tool calls are different. The loop cannot run a tool until the arguments have arrived. Those chunks are joined into one call and are not shown as the reply. If a few words arrive and then a tool call, the page gets `clear` and those words are taken back. After the tool runs, the next model turn can stream the real answer. A tool event is sent when the tool finishes, so the calculator card can appear before the words.
+
+Tests that do not pass `onEvent` still use a normal, non-streaming response. That is why the older tests did not have to change.
+
+### The idea, in plain words
+
+A normal response is a letter. You wait until it is finished, then you read it. A stream is someone reading the letter aloud as they write it. You hear "You ", then "need one tin.", and you already know where the sentence is going.
+
+The model is still the same model. The loop is still the same loop. The only new piece is that the last step, the plain-text answer, is delivered in pieces. The tools stay on the old rule: do not act until the request is complete. Half of a JSON argument is not a room measurement.
+
+A small example from the test: two chunks, `"You "` and `"need one tin."`, become one reply, `"You need one tin."`, and the events list those two strings in that order.
+
+### Why this matters to an employer
+
+People judge a chat by the wait before the first word. Streaming does not make the model smarter. It makes the wait feel shorter, and it is how production chat apps work. You can say: "Tool calls are buffered until the arguments are complete. The final answer is streamed to the browser as server-sent events. The tests feed a fake stream, so they never call Groq."
+
+### Try this yourself
+
+Whitespace-only chunks currently count as text, because a newline is still a string.
+
+1. In `collectStream`, skip a content chunk when `delta.content.trim()` is empty. A newline-only chunk should not be forwarded and should not be added to the reply.
+2. Add a test next to "reports the reply in the order the chunks arrive". Stream three chunks: `"Hi"`, `"\n\n"`, and `" there"`. Assert the events are only `"Hi"` and `" there"`, and the message content is `"Hi there"`.
+3. Run `npm test`. It fails until the skip is in place.
+4. Do not skip chunks that contain a real word with spaces around it, such as `" need "`. Those must still be shown.

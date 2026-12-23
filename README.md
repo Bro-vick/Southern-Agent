@@ -13,6 +13,7 @@ Catalog prices and warehouse counts are **sample data** for this project. They a
 - A step limit, so a model that keeps calling tools cannot loop forever
 - Tool failures come back as data the model can explain, instead of crashing the request
 - Chat input is checked before the model runs: the message must be plain text, at most 500 characters, and a thread can hold at most 30 turns
+- The reply is streamed: the page shows the answer as it is written, using server-sent events
 - `search_products`: find sample catalog rows by the customer's words. Prices and product ids are not pasted into the prompt
 - `calculate_paint`: wall area, litres, tins, and sample cost in naira for a rectangular room
 - `check_stock`: sample warehouse count for one product, including whether a requested number of tins can be filled
@@ -151,7 +152,7 @@ Small features, one at a time. Each one should get a dated note in `LEARNING.md`
 - [x] **Product search.** Done in the 15 December 2026 PM build. `search_products` looks up the sample catalog. Product rows are no longer pasted into the prompt.
 - [x] **Conversation memory.** Done in the 16 December 2026 build. The server keeps the thread in memory under a session id, and a refresh loads it again. History is capped so a request stays inside Groq's token limit.
 - [x] **Stricter input validation.** Done in the 16 December 2026 PM build. `validateChatBody` checks the chat request before the model runs and names the field that failed. Room measurements are still checked inside `calculate_paint`.
-- [ ] **Streaming responses.** Show the reply as it is written.
+- [x] **Streaming responses.** Done in the 23 December 2026 AM build. The final answer is sent as server-sent events, so the page can show it as it is written. Tool calls are still collected before they run.
 - [ ] **Rate limit handling.** Pause and retry when Groq returns 429, instead of failing the turn.
 
 ## Stack
