@@ -351,3 +351,38 @@ Whitespace-only chunks currently count as text, because a newline is still a str
 2. Add a test next to "reports the reply in the order the chunks arrive". Stream three chunks: `"Hi"`, `"\n\n"`, and `" there"`. Assert the events are only `"Hi"` and `" there"`, and the message content is `"Hi there"`.
 3. Run `npm test`. It fails until the skip is in place.
 4. Do not skip chunks that contain a real word with spaces around it, such as `" need "`. Those must still be shown.
+
+## 2026-12-23 (PM) — Wait, then try the model again
+
+23 December 2026, evening.
+
+### What was built
+
+Rate limit handling.
+
+Groq sometimes answers **429**. That status means "you sent too many requests, pause." Until this build, the chat turned that into an error and the turn was over. `withRateLimitRetry` in `src/retry.js` now wraps each model call. On a 429 it waits, then calls the model again. It tries the original call, then up to two more times. If Groq is still limiting after that, the server says so and the customer can try again.
+
+The wait is short on purpose. If the error carries a `Retry-After` header, that many seconds is used, capped at 2 seconds. If there is no header, the first wait is 400 ms and the next is 800 ms. A 401, a bad key, is not retried. Waiting will not make a wrong key right.
+
+Tests pass a fake `sleep` that records the delay and returns at once. `npm test` does not sit on a real timer, and it still does not call Groq.
+
+### The idea, in plain words
+
+A rate limit is a queue, not a broken answer. The shop is busy. Coming back in a moment is the right move. Hammering the counter again immediately makes the queue worse.
+
+The loop already retries in a different sense: it calls the model again after a tool result. This retry is only for the case where the model call itself never started. The conversation is unchanged. Nothing has been appended yet. So trying the same call again is safe.
+
+A small example from the test: the fake model throws 429 on the first call, then returns `"Hello after the pause."` The agent waits 400 ms (the test only records that number) and the customer gets that sentence. The model was called twice.
+
+### Why this matters to an employer
+
+Free and cheap model APIs have tight limits. A demo that dies on the first 429 looks unfinished. A small retry with a cap shows you know the difference between "try again" and "give up after a few tries." You can say: "A 429 waits and retries twice. Other errors are returned immediately. The tests inject the clock, so they stay fast."
+
+### Try this yourself
+
+The retry count lives in one constant.
+
+1. In `src/retry.js`, change `MAX_RATE_LIMIT_RETRIES` from `2` to `0`.
+2. Run `npm test`. The test "retries the model call and returns the answer" should fail, because the first 429 is now the end of the turn.
+3. Change the constant back to `2` and run `npm test` again. It should pass.
+4. Leave the cap of 2 seconds alone. A chat that waits a minute is a chat the customer has already left.

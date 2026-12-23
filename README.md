@@ -14,6 +14,7 @@ Catalog prices and warehouse counts are **sample data** for this project. They a
 - Tool failures come back as data the model can explain, instead of crashing the request
 - Chat input is checked before the model runs: the message must be plain text, at most 500 characters, and a thread can hold at most 30 turns
 - The reply is streamed: the page shows the answer as it is written, using server-sent events
+- A Groq 429 is retried after a short wait, up to two times, before the turn fails
 - `search_products`: find sample catalog rows by the customer's words. Prices and product ids are not pasted into the prompt
 - `calculate_paint`: wall area, litres, tins, and sample cost in naira for a rectangular room
 - `check_stock`: sample warehouse count for one product, including whether a requested number of tins can be filled
@@ -95,6 +96,7 @@ src/agent.js             The tool-calling loop
 src/tools.js             search, paint, stock, and quote schemas
 src/memory.js            In-memory chat sessions
 src/validateChat.js      Chat request checks, before the model
+src/retry.js             Pause and retry a Groq 429
 src/paint.js             Area, litres, tins, naira
 src/stock.js             Sample warehouse lookup
 src/quote.js             Copyable sample quote
@@ -139,7 +141,7 @@ The page works without a key far enough to show the catalog. Sending a message t
 npm test
 ```
 
-`test/paint.test.js` checks the room maths against the table above. `test/stock.test.js` checks the warehouse counts. `test/quote.test.js` checks the quote text and the warning. `test/search.test.js` checks which products a query returns. `test/agent.test.js` feeds a fake model that requests a tool, and checks that the loop runs that tool. Nothing in the suite calls Groq.
+`test/paint.test.js` checks the room maths against the table above. `test/stock.test.js` checks the warehouse counts. `test/quote.test.js` checks the quote text and the warning. `test/search.test.js` checks which products a query returns. `test/agent.test.js` feeds a fake model that requests a tool, and checks that the loop runs that tool. `test/retry.test.js` makes the fake model return 429 once, then succeed, and checks that a 401 is not retried. Nothing in the suite calls Groq.
 
 GitHub Actions (`.github/workflows/test.yml`) runs `npm test` on Node 20 for every push.
 
@@ -153,7 +155,7 @@ Small features, one at a time. Each one should get a dated note in `LEARNING.md`
 - [x] **Conversation memory.** Done in the 16 December 2026 build. The server keeps the thread in memory under a session id, and a refresh loads it again. History is capped so a request stays inside Groq's token limit.
 - [x] **Stricter input validation.** Done in the 16 December 2026 PM build. `validateChatBody` checks the chat request before the model runs and names the field that failed. Room measurements are still checked inside `calculate_paint`.
 - [x] **Streaming responses.** Done in the 23 December 2026 AM build. The final answer is sent as server-sent events, so the page can show it as it is written. Tool calls are still collected before they run.
-- [ ] **Rate limit handling.** Pause and retry when Groq returns 429, instead of failing the turn.
+- [x] **Rate limit handling.** Done in the 23 December 2026 PM build. A Groq 429 waits and retries up to two times. Other errors are not retried.
 
 ## Stack
 
