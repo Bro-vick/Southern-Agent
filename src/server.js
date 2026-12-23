@@ -38,7 +38,7 @@ function getClient() {
   return client;
 }
 
-async function defaultRunChat(history) {
+async function defaultRunChat(history, hooks = {}) {
   const catalog = getCatalog();
   const stock = getStock();
   return runAgent({
@@ -47,7 +47,12 @@ async function defaultRunChat(history) {
     messages: [{ role: "system", content: buildSystemPrompt(catalog) }, ...history],
     tools: createTools(catalog, stock),
     maxIterations: DEFAULT_MAX_ITERATIONS,
+    onEvent: hooks.onEvent,
   });
+}
+
+function writeSse(res, event, data) {
+  res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 }
 
 /**
@@ -185,22 +190,47 @@ export function createApp({
 
       const sessionId = parsedId.id ?? memory.createId();
       const history = memory.add(sessionId, { role: "user", content: parsedMessage.text });
+      const stream = req.body?.stream === true;
+      if (stream) {
+        res.status(200);
+        res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+        res.setHeader("Cache-Control", "no-cache");
+        res.setHeader("Connection", "keep-alive");
+      }
       try {
-        const result = await runChat(history);
+        const result = await runChat(history, {
+          onEvent: stream ? (event) => writeSse(res, event.type, event) : undefined,
+        });
         const reply = typeof result.reply === "string" ? result.reply : "";
         memory.add(sessionId, { role: "assistant", content: reply.slice(0, 2000) });
-        res.json({
+        const payload = {
           reply,
           session_id: sessionId,
           iterations: result.iterations,
           stop: result.stop,
           tools: Array.isArray(result.tools) ? result.tools.map(publicTool) : [],
-        });
+        };
+        if (stream) {
+          writeSse(res, "done", payload);
+          res.end();
+          return;
+        }
+        res.json(payload);
       } catch (err) {
         memory.dropLast(sessionId);
+        if (stream) {
+          const httpError = toHttpError(err);
+          writeSse(res, "error", { error: httpError.error });
+          res.end();
+          return;
+        }
         throw err;
       }
     } catch (err) {
+      if (res.headersSent) {
+        res.end();
+        return;
+      }
       const httpError = toHttpError(err);
       res.status(httpError.status).json({ error: httpError.error });
     }

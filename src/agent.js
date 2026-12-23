@@ -129,6 +129,59 @@ async function runToolCall(call, tools) {
   }
 }
 
+function mergeToolCallDeltas(calls, deltas) {
+  for (const delta of deltas) {
+    const index = Number.isInteger(delta.index) ? delta.index : 0;
+    const current = calls[index] ?? {
+      id: "",
+      type: "function",
+      function: { name: "", arguments: "" },
+    };
+    if (typeof delta.id === "string" && delta.id) current.id = delta.id;
+    if (delta.type) current.type = delta.type;
+    if (typeof delta.function?.name === "string") current.function.name += delta.function.name;
+    if (typeof delta.function?.arguments === "string") current.function.arguments += delta.function.arguments;
+    calls[index] = current;
+  }
+}
+
+/**
+ * Read a streamed chat completion. Text chunks of the final answer are
+ * reported as they arrive. If a tool call shows up after some text, the
+ * text is cleared: that turn is a tool request, not the reply.
+ */
+export async function collectStream(stream, onEvent) {
+  let content = "";
+  const calls = [];
+  let showedText = false;
+
+  for await (const chunk of stream) {
+    const delta = chunk?.choices?.[0]?.delta ?? {};
+    if (Array.isArray(delta.tool_calls) && delta.tool_calls.length > 0) {
+      if (showedText) {
+        onEvent?.({ type: "clear" });
+        showedText = false;
+      }
+      mergeToolCallDeltas(calls, delta.tool_calls);
+    }
+    if (typeof delta.content === "string" && delta.content && calls.length === 0) {
+      content += delta.content;
+      showedText = true;
+      onEvent?.({ type: "text", text: delta.content });
+    } else if (typeof delta.content === "string" && delta.content) {
+      content += delta.content;
+    }
+  }
+
+  const toolCalls = calls.filter(Boolean);
+  const message = {
+    role: "assistant",
+    content: content || null,
+  };
+  if (toolCalls.length > 0) message.tool_calls = toolCalls;
+  return { choices: [{ message }] };
+}
+
 function toAssistantMessage(message, toolCalls) {
   const content = readText(message.content);
   const next = {
@@ -149,8 +202,19 @@ function toAssistantMessage(message, toolCalls) {
  * @param {Array<{ role: string, content?: string }>} options.messages
  * @param {{ definitions: object[], execute: Function }} options.tools
  * @param {number} [options.maxIterations]
+ * @param {(event: { type: string, text?: string, tool?: object }) => void} [options.onEvent]
+ *        When set, the model is asked to stream. Text events are the reply
+ *        as it is written. Omit this and the call waits for the full message,
+ *        which is what the tests use.
  */
-export async function runAgent({ client, model, messages, tools, maxIterations = DEFAULT_MAX_ITERATIONS }) {
+export async function runAgent({
+  client,
+  model,
+  messages,
+  tools,
+  maxIterations = DEFAULT_MAX_ITERATIONS,
+  onEvent,
+}) {
   if (!client?.chat?.completions?.create) {
     throw new Error("The agent needs a chat client.");
   }
@@ -163,9 +227,13 @@ export async function runAgent({ client, model, messages, tools, maxIterations =
   const limit = maxIterations;
 
   for (let step = 0; step < limit; step += 1) {
-    const response = await client.chat.completions.create(
-      buildCompletionParams({ model, messages: conversation, tools }),
-    );
+    const params = buildCompletionParams({ model, messages: conversation, tools });
+    const response = onEvent
+      ? await collectStream(
+          await client.chat.completions.create({ ...params, stream: true }),
+          onEvent,
+        )
+      : await client.chat.completions.create(params);
 
     const message = response?.choices?.[0]?.message;
     if (!message) {
@@ -190,6 +258,7 @@ export async function runAgent({ client, model, messages, tools, maxIterations =
       const outcome = await runToolCall(call, tools);
       trace.push(outcome.trace);
       conversation.push(outcome.message);
+      onEvent?.({ type: "tool", tool: outcome.trace });
     }
   }
 

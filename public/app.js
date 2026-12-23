@@ -202,14 +202,46 @@ function appendAssistant(data) {
   scrollToEnd();
 }
 
+function readEvents(response, onEvent) {
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  function take(part) {
+    let event = "message";
+    let data = "";
+    for (const line of part.split("\n")) {
+      if (line.startsWith("event:")) event = line.slice(6).trim();
+      if (line.startsWith("data:")) data += line.slice(5).trim();
+    }
+    if (!data) return;
+    onEvent(event, JSON.parse(data));
+  }
+
+  return reader.read().then(function pump({ value, done }) {
+    if (done) {
+      buffer += decoder.decode();
+      if (buffer.trim()) take(buffer);
+      return;
+    }
+    buffer += decoder.decode(value, { stream: true });
+    const parts = buffer.split("\n\n");
+    buffer = parts.pop();
+    for (const part of parts) take(part);
+    return reader.read().then(pump);
+  });
+}
+
 async function send(text) {
   if (busy) return;
   busy = true;
   sendButton.disabled = true;
   input.value = "";
+  updateCount();
   clearEmpty();
   const userItem = appendUser(text);
   const pending = appendPending();
+  let streamBubble = null;
 
   try {
     const sessionId = sessionStorage.getItem(SESSION_KEY);
@@ -218,20 +250,65 @@ async function send(text) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         message: text,
+        stream: true,
         ...(sessionId ? { session_id: sessionId } : {}),
       }),
     });
-    const data = await response.json().catch(() => ({}));
-    pending.remove();
-    if (!response.ok) {
-      throw new Error(data.error || "The assistant could not answer.");
+    const type = response.headers.get("content-type") || "";
+    if (!type.includes("text/event-stream")) {
+      const data = await response.json().catch(() => ({}));
+      pending.remove();
+      if (!response.ok) throw new Error(data.error || "The assistant could not answer.");
+      if (data.session_id) sessionStorage.setItem(SESSION_KEY, data.session_id);
+      appendAssistant(data);
+      return;
     }
-    if (data.session_id) sessionStorage.setItem(SESSION_KEY, data.session_id);
-    appendAssistant(data);
+
+    let replyNode = null;
+    let full = "";
+    let streamError = null;
+
+    function ensureBubble() {
+      if (streamBubble) return;
+      pending.remove();
+      streamBubble = document.createElement("li");
+      streamBubble.className = "bubble assistant";
+      replyNode = document.createElement("p");
+      streamBubble.append(replyNode);
+      transcript.append(streamBubble);
+    }
+
+    await readEvents(response, (event, data) => {
+      if (event === "text") {
+        ensureBubble();
+        full += data.text || "";
+        replyNode.textContent = full;
+        scrollToEnd();
+      } else if (event === "clear") {
+        full = "";
+        if (replyNode) replyNode.textContent = "";
+      } else if (event === "tool" && data.tool) {
+        ensureBubble();
+        streamBubble.insertBefore(toolCard(data.tool), replyNode);
+        scrollToEnd();
+      } else if (event === "done") {
+        if (data.session_id) sessionStorage.setItem(SESSION_KEY, data.session_id);
+        if (!full && data.reply) {
+          ensureBubble();
+          replyNode.textContent = data.reply;
+        }
+      } else if (event === "error") {
+        streamError = new Error(data.error || "The assistant could not answer.");
+      }
+    });
+    pending.remove();
+    if (streamError) throw streamError;
   } catch (error) {
     pending.remove();
+    streamBubble?.remove();
     userItem.remove();
     input.value = text;
+    updateCount();
     appendError(error.message || "The assistant could not answer.");
   } finally {
     busy = false;
