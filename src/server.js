@@ -110,7 +110,7 @@ function toHttpError(err) {
   if (err?.status === 429) {
     return {
       status: 429,
-      error: "Groq is rate limiting requests. Wait a moment and try again.",
+      error: "Groq is still rate limiting after a short wait. Try again in a moment.",
     };
   }
   console.error(err);
