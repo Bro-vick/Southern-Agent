@@ -15,6 +15,7 @@ Catalog prices and warehouse counts are **sample data** for this project. They a
 - Chat input is checked before the model runs: the message must be plain text, at most 500 characters, and a thread can hold at most 30 turns
 - The reply is streamed: the page shows the answer as it is written, using server-sent events
 - A Groq 429 is retried after a short wait, up to two times, before the turn fails
+- New chat calls `DELETE /api/sessions/:id`, clears that chat on the server, and starts a clean session in the browser
 - `search_products`: find sample catalog rows by the customer's words. Prices and product ids are not pasted into the prompt
 - `calculate_paint`: wall area, litres, tins, and sample cost in naira for a rectangular room
 - `check_stock`: sample warehouse count for one product, including whether a requested number of tins can be filled
@@ -129,7 +130,7 @@ npm start
 
 Open [http://localhost:3000](http://localhost:3000). `npm run dev` restarts the server when you change code. Restart it yourself after you edit `.env`.
 
-The chat page sends `POST /api/chat` with the new message and a `session_id`. The server keeps that chat in memory and sends the recent turns to the model, capped at about 1,200 tokens so a request stays inside Groq's roughly 8,000 tokens per minute. Refresh the page and the same session comes back from `GET /api/sessions/:id`. Restart the server and the memory is gone. New chat starts a fresh session.
+The chat page sends `POST /api/chat` with the new message and a `session_id`. The server keeps that chat in memory and sends the recent turns to the model, capped at about 1,200 tokens so a request stays inside Groq's roughly 8,000 tokens per minute. Refresh the page and the same session comes back from `GET /api/sessions/:id`. Restart the server and the memory is gone. New chat calls `DELETE /api/sessions/:id`, which forgets that chat on the server even if it was already empty. The page then drops the saved session id and the messages, so the next room does not inherit the last room's measurements.
 
 Try: “How much Southern Standard Matt Emulsion for a room 5 metres long, 4 metres wide and 3 metres high, with 1 door and 2 windows?”
 
@@ -141,7 +142,7 @@ The page works without a key far enough to show the catalog. Sending a message t
 npm test
 ```
 
-`test/paint.test.js` checks the room maths against the table above. `test/stock.test.js` checks the warehouse counts. `test/quote.test.js` checks the quote text and the warning. `test/search.test.js` checks which products a query returns. `test/agent.test.js` feeds a fake model that requests a tool, and checks that the loop runs that tool. `test/retry.test.js` makes the fake model return 429 once, then succeed, and checks that a 401 is not retried. Nothing in the suite calls Groq.
+`test/paint.test.js` checks the room maths against the table above. `test/stock.test.js` checks the warehouse counts. `test/quote.test.js` checks the quote text and the warning. `test/search.test.js` checks which products a query returns. `test/agent.test.js` feeds a fake model that requests a tool, and checks that the loop runs that tool. `test/retry.test.js` makes the fake model return 429 once, then succeed, and checks that a 401 is not retried. `test/memory.test.js` checks that `DELETE /api/sessions/:id` forgets the old turns, and that a bad session id is rejected. Nothing in the suite calls Groq.
 
 GitHub Actions (`.github/workflows/test.yml`) runs `npm test` on Node 20 for every push.
 
@@ -156,6 +157,12 @@ Small features, one at a time. Each one should get a dated note in `LEARNING.md`
 - [x] **Stricter input validation.** Done in the 16 December 2026 PM build. `validateChatBody` checks the chat request before the model runs and names the field that failed. Room measurements are still checked inside `calculate_paint`.
 - [x] **Streaming responses.** Done in the 23 December 2026 AM build. The final answer is sent as server-sent events, so the page can show it as it is written. Tool calls are still collected before they run.
 - [x] **Rate limit handling.** Done in the 23 December 2026 PM build. A Groq 429 waits and retries up to two times. Other errors are not retried.
+
+## Phase 2
+
+The first roadmap is done. These are the next small features.
+
+- [x] **New conversation reset.** Done in the 24 December 2026 AM build. New chat calls `DELETE /api/sessions/:id`, which clears that chat on the server. A missing session still returns 204. A bad session id returns 400. The page then drops the saved session id and the messages.
 
 ## Stack
 

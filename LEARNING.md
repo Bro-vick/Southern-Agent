@@ -386,3 +386,38 @@ The retry count lives in one constant.
 2. Run `npm test`. The test "retries the model call and returns the answer" should fail, because the first 429 is now the end of the turn.
 3. Change the constant back to `2` and run `npm test` again. It should pass.
 4. Leave the cap of 2 seconds alone. A chat that waits a minute is a chat the customer has already left.
+
+## 2026-12-24 (AM) — Forget the last room
+
+24 December 2026, morning.
+
+### What was built
+
+New conversation reset. This is the first Phase 2 feature.
+
+The page already had a New chat button. It cleared the bubbles and the session id saved in the browser. The server still remembered the old turns. If the same id was sent again, the next quote could pick up the last room's measurements.
+
+`DELETE /api/sessions/:id` now clears that chat in the in-memory store. The id is checked with the same `parseSessionId` used by the rest of the chat. A bad id returns 400. A real id returns 204, even when that chat was already empty. Deleting something that is already gone is still a success: the chat is not there, which is what the customer asked for.
+
+The New chat button calls that route, then clears the saved session id and the messages. The next send has no `session_id`, so the server creates a new one.
+
+### The idea, in plain words
+
+HTTP has verbs. `GET` reads. `POST` sends a new message. `DELETE` asks the server to forget something. The browser cannot clear the server's memory by itself. It has to ask.
+
+Server-side state is anything the process keeps after the request ends. Here that is the `Map` of sessions. A refresh can load it again. A restart wipes it. New chat is the customer choosing to wipe one session on purpose.
+
+A small example from the test: the first message is `"The room is 5 by 4 by 3."` After `DELETE`, the same session id is used with `"How much paint for a different room?"` The fake model sees only that second sentence. The old room is gone.
+
+### Why this matters to an employer
+
+Chat apps keep context on the server. If "new conversation" only clears the screen, the next answer can leak the previous customer's details, or the previous room. You can say: "New chat sends DELETE. The server drops that session. The next message starts with an empty history. A bad id is rejected, and deleting an empty session still succeeds."
+
+### Try this yourself
+
+Deleting a session that is already gone should stay quiet.
+
+1. In the `DELETE /api/sessions/:id` route, return 404 when `memory.read(parsed.id)` is null, instead of always calling `memory.clear` and returning 204.
+2. Run `npm test`. The test "deletes a session so the next message does not see the old room" should fail on the second delete, because that session is already empty.
+3. Put the route back: clear the id, and return 204 whether or not the session was there.
+4. Run `npm test` again. It should pass. Clicking New chat twice should not show an error.
