@@ -383,11 +383,21 @@ async function loadHealth() {
   }
 }
 
-document.querySelector("#new-chat").addEventListener("click", () => {
+document.querySelector("#new-chat").addEventListener("click", async () => {
+  if (busy) return;
+  const sessionId = sessionStorage.getItem(SESSION_KEY);
+  if (sessionId) {
+    try {
+      await fetch(`/api/sessions/${sessionId}`, { method: "DELETE" });
+    } catch {
+      // The page still starts over. The next message will use a new session id.
+    }
+  }
   sessionStorage.removeItem(SESSION_KEY);
   transcript.replaceChildren();
   showEmpty();
   input.value = "";
+  updateCount();
   input.focus();
 });
 

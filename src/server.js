@@ -165,6 +165,16 @@ export function createApp({
     res.json({ session_id: parsed.id, messages });
   });
 
+  app.delete("/api/sessions/:id", (req, res) => {
+    const parsed = parseSessionId(req.params.id);
+    if (!parsed.ok || !parsed.id) {
+      res.status(400).json({ error: parsed.error || "session_id must be the id from an earlier reply." });
+      return;
+    }
+    memory.clear(parsed.id);
+    res.status(204).end();
+  });
+
   app.post("/api/chat", async (req, res) => {
     try {
       const checked = validateChatBody(req.body);

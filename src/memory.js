@@ -116,5 +116,9 @@ export function createMemoryStore() {
       }
       session.updatedAt = Date.now();
     },
+
+    clear(id) {
+      sessions.delete(id);
+    },
   };
 }
