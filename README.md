@@ -16,6 +16,7 @@ Catalog prices and warehouse counts are **sample data** for this project. They a
 - The reply is streamed: the page shows the answer as it is written, using server-sent events
 - A Groq 429 is retried after a short wait, up to two times, before the turn fails
 - New chat calls `DELETE /api/sessions/:id`, clears that chat on the server, and starts a clean session in the browser
+- `GET /api/health` reports status and uptime. Each request is logged as method, path, status, and duration, with no message body and no secrets
 - `search_products`: find sample catalog rows by the customer's words. Prices and product ids are not pasted into the prompt
 - `calculate_paint`: wall area, litres, tins, and sample cost in naira for a rectangular room
 - `check_stock`: sample warehouse count for one product, including whether a requested number of tins can be filled
@@ -98,6 +99,7 @@ src/tools.js             search, paint, stock, and quote schemas
 src/memory.js            In-memory chat sessions
 src/validateChat.js      Chat request checks, before the model
 src/retry.js             Pause and retry a Groq 429
+src/log.js               One request log line, with no body
 src/paint.js             Area, litres, tins, naira
 src/stock.js             Sample warehouse lookup
 src/quote.js             Copyable sample quote
@@ -142,7 +144,7 @@ The page works without a key far enough to show the catalog. Sending a message t
 npm test
 ```
 
-`test/paint.test.js` checks the room maths against the table above. `test/stock.test.js` checks the warehouse counts. `test/quote.test.js` checks the quote text and the warning. `test/search.test.js` checks which products a query returns. `test/agent.test.js` feeds a fake model that requests a tool, and checks that the loop runs that tool. `test/retry.test.js` makes the fake model return 429 once, then succeed, and checks that a 401 is not retried. `test/memory.test.js` checks that `DELETE /api/sessions/:id` forgets the old turns, and that a bad session id is rejected. Nothing in the suite calls Groq.
+`test/paint.test.js` checks the room maths against the table above. `test/stock.test.js` checks the warehouse counts. `test/quote.test.js` checks the quote text and the warning. `test/search.test.js` checks which products a query returns. `test/agent.test.js` feeds a fake model that requests a tool, and checks that the loop runs that tool. `test/retry.test.js` makes the fake model return 429 once, then succeed, and checks that a 401 is not retried. `test/memory.test.js` checks that `DELETE /api/sessions/:id` forgets the old turns, and that a bad session id is rejected. `test/log.test.js` checks health uptime and that a request log line leaves the chat message out. Nothing in the suite calls Groq.
 
 GitHub Actions (`.github/workflows/test.yml`) runs `npm test` on Node 20 for every push.
 
@@ -163,6 +165,7 @@ Small features, one at a time. Each one should get a dated note in `LEARNING.md`
 The first roadmap is done. These are the next small features.
 
 - [x] **New conversation reset.** Done in the 24 December 2026 AM build. New chat calls `DELETE /api/sessions/:id`, which clears that chat on the server. A missing session still returns 204. A bad session id returns 400. The page then drops the saved session id and the messages.
+- [x] **Health and request logs.** Done in the 24 December 2026 PM build. `GET /api/health` returns status and uptime. Each request prints method, path, status, and duration. The log does not include the chat message or the API key.
 
 ## Stack
 

@@ -421,3 +421,42 @@ Deleting a session that is already gone should stay quiet.
 2. Run `npm test`. The test "deletes a session so the next message does not see the old room" should fail on the second delete, because that session is already empty.
 3. Put the route back: clear the id, and return 204 whether or not the session was there.
 4. Run `npm test` again. It should pass. Clicking New chat twice should not show an error.
+
+## 2026-12-24 (PM) — Say the server is up, and write down each request
+
+24 December 2026, evening.
+
+### What was built
+
+Health and request logs. This is the second Phase 2 feature.
+
+`GET /api/health` already said whether a Groq key was set. It now also returns `status: "ok"` and `uptime_seconds`, how long this process has been running. A monitor, or you with `curl`, can ask that question without sending a chat.
+
+Every request also writes one line when the response finishes:
+
+```txt
+POST /api/chat 200 15ms
+```
+
+The line has the method, the path, the status, and the duration. It does not have the chat message, the session id from the body, or `GROQ_API_KEY`. Those are either private or useless in a log.
+
+The logger is Express middleware in `src/log.js`. Middleware is a function that sees the request, calls `next()`, and can also run later, when the response is finished. Tests pass a fake `log` and a fake clock, so `npm test` does not depend on the real console or on waiting.
+
+### The idea, in plain words
+
+A health check is a knock on the door: is the shop open? Uptime answers a second question: did it just restart? A log is the notebook by the till. You write what came in and how it ended. You do not copy the customer's measurements into that notebook.
+
+A small example from the test: the clock starts at 1,000,000. The first health check reports uptime 0. The clock moves forward 2,500 ms. The next health check reports uptime 2. A chat that says `"The room is 5 by 4 by 3."` produces a log line `POST /api/chat 200 …ms`, and that line does not contain `5 by 4`.
+
+### Why this matters to an employer
+
+When a demo fails, the first questions are "is the process up?" and "what did the last request return?" A health route and a short request log answer both. Leaving secrets and message bodies out of the log is the habit that keeps a log safe to share. You can say: "Health reports status and uptime. Each request logs method, path, status, and duration. The tests capture those lines and check that the chat text is not in them."
+
+### Try this yourself
+
+Health checks can be noisy if a monitor asks every few seconds.
+
+1. In `requestLogger`, skip the log line when `req.path` is `/api/health`.
+2. Add a test that `GET /api/health` writes no log line, and that `GET /api/products` still writes one.
+3. Run `npm test`. The new test fails until the skip is in place.
+4. Do not skip `/api/chat`. A failed chat is the line you most want to see.
