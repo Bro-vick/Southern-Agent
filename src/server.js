@@ -6,6 +6,7 @@ import { runAgent, DEFAULT_MAX_ITERATIONS } from "./agent.js";
 import { getCatalog } from "./catalog.js";
 import { getStock } from "./stock.js";
 import { config } from "./config.js";
+import { requestLogger } from "./log.js";
 import { createMemoryStore, parseSessionId, parseUserMessage, trimToTokenBudget } from "./memory.js";
 import { buildSystemPrompt } from "./prompt.js";
 import { createTools } from "./tools.js";
@@ -125,14 +126,20 @@ export function createApp({
   catalog = getCatalog(),
   stock = getStock(),
   memory = createMemoryStore(),
+  log = () => {},
+  now = Date.now,
 } = {}) {
   const app = express();
+  const startedAt = now();
   app.disable("x-powered-by");
+  app.use(requestLogger({ log, now }));
   app.use(express.json({ limit: "48kb" }));
 
   app.get("/api/health", (_req, res) => {
     res.json({
       ok: true,
+      status: "ok",
+      uptime_seconds: Math.max(0, Math.floor((now() - startedAt) / 1000)),
       model: config.model,
       configured: Boolean(config.groqApiKey),
     });
@@ -271,7 +278,7 @@ export function createApp({
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
 if (isMain) {
-  const app = createApp();
+  const app = createApp({ log: console.log });
   const server = app.listen(config.port, () => {
     console.log(`Southern Agent is running at http://localhost:${config.port}`);
   });

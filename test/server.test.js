@@ -50,6 +50,8 @@ describe("HTTP API", () => {
         const { status, body } = await request(port, "/api/health");
         assert.equal(status, 200);
         assert.equal(body.ok, true);
+        assert.equal(body.status, "ok");
+        assert.equal(body.uptime_seconds, 0);
         assert.equal(body.configured, false);
         assert.equal(typeof body.model, "string");
       });
