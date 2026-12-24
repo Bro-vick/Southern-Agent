@@ -59,6 +59,19 @@ describe("session store", () => {
     assert.match(long.error, /500/);
     assert.equal(parseUserMessage("  hello  ").text, "hello");
   });
+
+  it("clears one session and leaves the other", () => {
+    const memory = createMemoryStore();
+    const first = memory.createId();
+    const second = memory.createId();
+    memory.add(first, { role: "user", content: "The room is 5 by 4 by 3." });
+    memory.add(second, { role: "user", content: "Do you have silk?" });
+
+    memory.clear(first);
+
+    assert.equal(memory.read(first), null);
+    assert.deepEqual(memory.read(second).map((message) => message.content), ["Do you have silk?"]);
+  });
 });
 
 async function withServer(app, run) {
@@ -140,6 +153,70 @@ describe("chat sessions over HTTP", () => {
       assert.equal(response.status, 503);
       assert.equal(body.session_id, undefined);
       assert.deepEqual(memory.ids(), []);
+    });
+  });
+
+  it("deletes a session so the next message does not see the old room", async () => {
+    const seen = [];
+    const memory = createMemoryStore();
+    const app = createApp({
+      memory,
+      runChat: async (messages) => {
+        seen.push(messages.map((message) => message.content));
+        return { reply: "Noted.", iterations: 1, stop: "completed", tools: [] };
+      },
+    });
+
+    await withServer(app, async (port) => {
+      const first = await fetch(`http://127.0.0.1:${port}/api/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "The room is 5 by 4 by 3." }),
+      });
+      const firstBody = await first.json();
+      assert.equal(first.status, 200);
+
+      const removed = await fetch(`http://127.0.0.1:${port}/api/sessions/${firstBody.session_id}`, {
+        method: "DELETE",
+      });
+      assert.equal(removed.status, 204);
+      assert.equal(await removed.text(), "");
+
+      const missing = await fetch(`http://127.0.0.1:${port}/api/sessions/${firstBody.session_id}`);
+      assert.equal(missing.status, 404);
+
+      const again = await fetch(`http://127.0.0.1:${port}/api/sessions/${firstBody.session_id}`, {
+        method: "DELETE",
+      });
+      assert.equal(again.status, 204);
+
+      const next = await fetch(`http://127.0.0.1:${port}/api/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: "How much paint for a different room?",
+          session_id: firstBody.session_id,
+        }),
+      });
+      assert.equal(next.status, 200);
+      assert.deepEqual(seen[1], ["How much paint for a different room?"]);
+    });
+  });
+
+  it("rejects a delete for a session id that is not a uuid", async () => {
+    const app = createApp({
+      runChat: async () => {
+        throw new Error("should not run");
+      },
+    });
+
+    await withServer(app, async (port) => {
+      const response = await fetch(`http://127.0.0.1:${port}/api/sessions/nope`, {
+        method: "DELETE",
+      });
+      const body = await response.json();
+      assert.equal(response.status, 400);
+      assert.match(body.error, /session_id/);
     });
   });
 
