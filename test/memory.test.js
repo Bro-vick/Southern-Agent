@@ -60,6 +60,58 @@ describe("session store", () => {
     assert.equal(parseUserMessage("  hello  ").text, "hello");
   });
 
+  it("keeps a session alive when activity refreshes the expiry window", () => {
+    const clock = { value: 1_000 };
+    const memory = createMemoryStore({ ttlMs: 1_000, now: () => clock.value });
+    const id = memory.createId();
+    memory.add(id, { role: "user", content: "The room is 5 by 4 by 3." });
+
+    clock.value = 1_800;
+    assert.deepEqual(memory.read(id).map((message) => message.content), ["The room is 5 by 4 by 3."]);
+
+    clock.value = 2_600;
+    assert.deepEqual(memory.read(id).map((message) => message.content), ["The room is 5 by 4 by 3."]);
+    assert.equal(memory.has(id), true);
+  });
+
+  it("forgets a session after ttlMs of inactivity", () => {
+    const clock = { value: 5_000 };
+    const memory = createMemoryStore({ ttlMs: 1_000, now: () => clock.value });
+    const id = memory.createId();
+    memory.add(id, { role: "user", content: "The room is 5 by 4 by 3." });
+
+    clock.value = 6_000;
+    assert.deepEqual(memory.read(id), []);
+    assert.equal(memory.has(id), false);
+    assert.deepEqual(memory.ids(), []);
+
+    memory.add(id, { role: "user", content: "How much paint for a different room?" });
+    assert.deepEqual(
+      memory.read(id).map((message) => message.content),
+      ["How much paint for a different room?"],
+    );
+  });
+
+  it("evicts the least recently active session when the store is full", () => {
+    const clock = { value: 10_000 };
+    const memory = createMemoryStore({ maxSessions: 2, ttlMs: 60_000, now: () => clock.value });
+    const first = memory.createId();
+    const second = memory.createId();
+    const third = memory.createId();
+
+    memory.add(first, { role: "user", content: "First room." });
+    clock.value = 10_100;
+    memory.add(second, { role: "user", content: "Second room." });
+    clock.value = 10_200;
+    memory.read(first);
+    clock.value = 10_300;
+    memory.add(third, { role: "user", content: "Third room." });
+
+    assert.equal(memory.read(second), null);
+    assert.deepEqual(memory.read(first).map((message) => message.content), ["First room."]);
+    assert.deepEqual(memory.read(third).map((message) => message.content), ["Third room."]);
+  });
+
   it("clears one session and leaves the other", () => {
     const memory = createMemoryStore();
     const first = memory.createId();
@@ -217,6 +269,45 @@ describe("chat sessions over HTTP", () => {
       const body = await response.json();
       assert.equal(response.status, 400);
       assert.match(body.error, /session_id/);
+    });
+  });
+
+  it("returns an empty history after the session expires", async () => {
+    const clock = { value: 20_000 };
+    const seen = [];
+    const app = createApp({
+      memoryOptions: { ttlMs: 1_000, now: () => clock.value },
+      runChat: async (messages) => {
+        seen.push(messages.map((message) => message.content));
+        return { reply: "Noted.", iterations: 1, stop: "completed", tools: [] };
+      },
+    });
+
+    await withServer(app, async (port) => {
+      const first = await fetch(`http://127.0.0.1:${port}/api/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "The room is 5 by 4 by 3." }),
+      });
+      const firstBody = await first.json();
+      assert.equal(first.status, 200);
+
+      clock.value = 21_000;
+      const expired = await fetch(`http://127.0.0.1:${port}/api/sessions/${firstBody.session_id}`);
+      const expiredBody = await expired.json();
+      assert.equal(expired.status, 200);
+      assert.deepEqual(expiredBody.messages, []);
+
+      const next = await fetch(`http://127.0.0.1:${port}/api/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: "How much paint for a different room?",
+          session_id: firstBody.session_id,
+        }),
+      });
+      assert.equal(next.status, 200);
+      assert.deepEqual(seen[1], ["How much paint for a different room?"]);
     });
   });
 
