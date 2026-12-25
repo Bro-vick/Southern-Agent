@@ -8,6 +8,7 @@ import { getStock } from "./stock.js";
 import { config } from "./config.js";
 import { requestLogger } from "./log.js";
 import { createMemoryStore, parseSessionId, parseUserMessage, trimToTokenBudget } from "./memory.js";
+import { createRateLimiter } from "./rateLimit.js";
 import { buildSystemPrompt } from "./prompt.js";
 import { createTools } from "./tools.js";
 import { validateChatBody } from "./validateChat.js";
@@ -128,9 +129,13 @@ export function createApp({
   memory = createMemoryStore(),
   log = () => {},
   now = Date.now,
+  rateLimit,
 } = {}) {
   const app = express();
   const startedAt = now();
+  const chatLimiter = typeof rateLimit === "function"
+    ? rateLimit
+    : createRateLimiter({ now, ...(rateLimit ?? {}) });
   app.disable("x-powered-by");
   app.use(requestLogger({ log, now }));
   app.use(express.json({ limit: "48kb" }));
@@ -182,7 +187,7 @@ export function createApp({
     res.status(204).end();
   });
 
-  app.post("/api/chat", async (req, res) => {
+  app.post("/api/chat", chatLimiter, async (req, res) => {
     try {
       const checked = validateChatBody(req.body);
       if (!checked.ok) throw httpError(400, checked.error);
