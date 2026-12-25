@@ -501,3 +501,38 @@ The limit belongs on chat, not on the health check.
 2. Run `npm test`. The test "leaves GET /api/health open when chat is rate-limited" should fail, because health now returns 429 too.
 3. Take the limiter back off the health route.
 4. Run `npm test` again. It should pass. A monitor can still ask if the server is up while chat is paused.
+
+## 2026-12-25 (PM) — Forget a chat that nobody came back to
+
+25 December 2026, evening.
+
+### What was built
+
+Session expiry and a memory cap. This is the fourth Phase 2 feature.
+
+`createMemoryStore` in `src/memory.js` still keeps chats in a `Map`. Each session now also stores `lastActiveAt`. The default time-to-live is 30 minutes. Reading or writing a live session refreshes that timestamp, so a customer who keeps chatting stays remembered. A session that sits unused for 30 minutes is removed. `GET /api/sessions/:id` then returns an empty history, and the next `POST /api/chat` with that id starts without the old room measurements.
+
+The store also keeps at most 200 sessions. When a new chat would go over that cap, expired sessions are pruned first. If the store is still full, the least recently used session is dropped.
+
+`createApp()` accepts `memoryOptions`, so a test can pass a short `ttlMs` and a fake `now` clock. `npm test` does not wait 30 minutes.
+
+### The idea, in plain words
+
+A Node server that never forgets will keep every abandoned chat until the process runs out of memory. A `Map` does not expire on its own. You have to decide when an entry is dead.
+
+TTL means time-to-live: after this much idle time, the entry is gone. LRU means least recently used: when the shelf is full, throw out the chat nobody has touched for the longest time. Together they cap memory on a long-running server.
+
+A small example from the test: the idle limit is 1,000 ms. A read at 800 ms refreshes the session. A later read at 1,600 ms still finds the room, because only 800 ms have passed since that refresh. After the clock moves a full idle period past the last touch, the same read returns an empty history and the session is gone from the store.
+
+### Why this matters to an employer
+
+In-memory session stores are fine for a demo and dangerous if they grow forever. TTL and LRU are the usual pair: idle data expires, and a hard cap protects the process if many chats arrive at once. You can say: "Sessions expire after 30 minutes of inactivity. The store keeps 200 chats and evicts the least recently used one. Tests move a fake clock instead of waiting."
+
+### Try this yourself
+
+A read should count as activity.
+
+1. In `read`, stop updating `lastActiveAt` and stop moving the session to the end of the `Map`.
+2. Run `npm test`. The test "keeps a session alive when activity refreshes the expiry window" should fail, because the read no longer extends the idle time.
+3. Put the refresh back.
+4. Run `npm test` again. It should pass. A customer who reloads the page should not lose a chat that is still inside the 30 minutes.

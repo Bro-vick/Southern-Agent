@@ -18,6 +18,7 @@ Catalog prices and warehouse counts are **sample data** for this project. They a
 - New chat calls `DELETE /api/sessions/:id`, clears that chat on the server, and starts a clean session in the browser
 - `GET /api/health` reports status and uptime. Each request is logged as method, path, status, and duration, with no message body and no secrets
 - `POST /api/chat` is limited per IP: 10 requests a minute. Extra chats get HTTP 429 and a `Retry-After` header, and the model is not called
+- Chat sessions expire after 30 minutes of inactivity, and the server keeps at most 200 sessions, dropping the least recently used one when it is full
 - `search_products`: find sample catalog rows by the customer's words. Prices and product ids are not pasted into the prompt
 - `calculate_paint`: wall area, litres, tins, and sample cost in naira for a rectangular room
 - `check_stock`: sample warehouse count for one product, including whether a requested number of tins can be filled
@@ -134,7 +135,7 @@ npm start
 
 Open [http://localhost:3000](http://localhost:3000). `npm run dev` restarts the server when you change code. Restart it yourself after you edit `.env`.
 
-The chat page sends `POST /api/chat` with the new message and a `session_id`. The server keeps that chat in memory and sends the recent turns to the model, capped at about 1,200 tokens so a request stays inside Groq's roughly 8,000 tokens per minute. Refresh the page and the same session comes back from `GET /api/sessions/:id`. Restart the server and the memory is gone. New chat calls `DELETE /api/sessions/:id`, which forgets that chat on the server even if it was already empty. The page then drops the saved session id and the messages, so the next room does not inherit the last room's measurements.
+The chat page sends `POST /api/chat` with the new message and a `session_id`. The server keeps that chat in memory and sends the recent turns to the model, capped at about 1,200 tokens so a request stays inside Groq's roughly 8,000 tokens per minute. Refresh the page and the same session comes back from `GET /api/sessions/:id`. A session that sits unused for 30 minutes is forgotten, and the store keeps at most 200 sessions. Restart the server and the memory is gone. New chat calls `DELETE /api/sessions/:id`, which forgets that chat on the server even if it was already empty. The page then drops the saved session id and the messages, so the next room does not inherit the last room's measurements.
 
 Try: “How much Southern Standard Matt Emulsion for a room 5 metres long, 4 metres wide and 3 metres high, with 1 door and 2 windows?”
 
@@ -146,7 +147,7 @@ The page works without a key far enough to show the catalog. Sending a message t
 npm test
 ```
 
-`test/paint.test.js` checks the room maths against the table above. `test/stock.test.js` checks the warehouse counts. `test/quote.test.js` checks the quote text and the warning. `test/search.test.js` checks which products a query returns. `test/agent.test.js` feeds a fake model that requests a tool, and checks that the loop runs that tool. `test/retry.test.js` makes the fake model return 429 once, then succeed, and checks that a 401 is not retried. `test/memory.test.js` checks that `DELETE /api/sessions/:id` forgets the old turns, and that a bad session id is rejected. `test/log.test.js` checks health uptime and that a request log line leaves the chat message out. `test/rateLimit.test.js` checks the per-IP chat limit with a fake clock. Nothing in the suite calls Groq.
+`test/paint.test.js` checks the room maths against the table above. `test/stock.test.js` checks the warehouse counts. `test/quote.test.js` checks the quote text and the warning. `test/search.test.js` checks which products a query returns. `test/agent.test.js` feeds a fake model that requests a tool, and checks that the loop runs that tool. `test/retry.test.js` makes the fake model return 429 once, then succeed, and checks that a 401 is not retried. `test/memory.test.js` checks that `DELETE /api/sessions/:id` forgets the old turns, that a bad session id is rejected, and that a session expires after its idle time or is dropped when the store is full. `test/log.test.js` checks health uptime and that a request log line leaves the chat message out. `test/rateLimit.test.js` checks the per-IP chat limit with a fake clock. Nothing in the suite calls Groq.
 
 GitHub Actions (`.github/workflows/test.yml`) runs `npm test` on Node 20 for every push.
 
@@ -169,6 +170,7 @@ The first roadmap is done. These are the next small features.
 - [x] **New conversation reset.** Done in the 24 December 2026 AM build. New chat calls `DELETE /api/sessions/:id`, which clears that chat on the server. A missing session still returns 204. A bad session id returns 400. The page then drops the saved session id and the messages.
 - [x] **Health and request logs.** Done in the 24 December 2026 PM build. `GET /api/health` returns status and uptime. Each request prints method, path, status, and duration. The log does not include the chat message or the API key.
 - [x] **Per-IP chat rate limit.** Done in the 25 December 2026 AM build. `POST /api/chat` allows 10 requests per IP per minute. The next chat returns 429 and `Retry-After`. Health, catalog, and session routes stay open.
+- [x] **Session expiry and memory cap.** Done in the 25 December 2026 PM build. A chat unused for 30 minutes is forgotten. The store keeps at most 200 sessions and drops the least recently used one when it is full.
 
 ## Stack
 
