@@ -460,3 +460,44 @@ Health checks can be noisy if a monitor asks every few seconds.
 2. Add a test that `GET /api/health` writes no log line, and that `GET /api/products` still writes one.
 3. Run `npm test`. The new test fails until the skip is in place.
 4. Do not skip `/api/chat`. A failed chat is the line you most want to see.
+
+## 2026-12-25 (AM) — Slow one visitor down before Groq has to
+
+25 December 2026, morning.
+
+### What was built
+
+Per-IP rate limiting on `POST /api/chat`. This is the third Phase 2 feature.
+
+`createRateLimiter` in `src/rateLimit.js` is a fixed window. It remembers, for each IP, when the current minute started and how many chats that IP has sent. The default is 10 chats per 60 seconds. Request 11 gets HTTP **429**, a `Retry-After` header, and this JSON:
+
+```json
+{ "error": "Too many requests. Please wait a moment before sending another message." }
+```
+
+`Retry-After` is the whole seconds left in the window, rounded up, and never less than 1. The model is not called. Health, the catalog, and session reads and deletes are not limited, so a throttled visitor can still check the server and start a new chat.
+
+Each `createApp()` builds its own limiter. Tests pass a smaller `max` and a fake `now` clock, so they do not wait a real minute.
+
+### The idea, in plain words
+
+A rate limit is a door policy. One visitor may ask ten times a minute. The eleventh time, you say "wait" instead of walking to the stock room again. The count is per IP, so one noisy client does not lock out everyone else.
+
+This 429 is ours. The earlier retry code handles a 429 that *Groq* sends us. Our limiter tries to stop that from happening: extra chats never leave this server, so they never spend the Groq quota.
+
+Time-based code is awkward to test with the real clock. A test that sleeps 60 seconds is slow, and a slow machine can make it flake. Injecting `now` means the test says "it is 3,000,000" and later "it is 3,060,000". The window has ended, and the same IP is allowed again. The assertion is about the rule, not about how fast the laptop is.
+
+A small example from the test: `max` is 2. Two chats from `203.0.113.10` succeed. The third returns 429 and does not call the fake model. A chat from `203.0.113.20` still succeeds. After the clock moves forward by the window, `203.0.113.10` can chat again.
+
+### Why this matters to an employer
+
+A public chat box with no limit is an easy way to burn an API key. Per-IP limiting, a 429, and `Retry-After` are the usual HTTP answer. You can say: "Chat is limited to 10 requests per IP per minute. Extra requests get 429 and Retry-After, and they never call Groq. The tests move a fake clock instead of sleeping."
+
+### Try this yourself
+
+The limit belongs on chat, not on the health check.
+
+1. In `src/server.js`, also put `chatLimiter` on `GET /api/health`.
+2. Run `npm test`. The test "leaves GET /api/health open when chat is rate-limited" should fail, because health now returns 429 too.
+3. Take the limiter back off the health route.
+4. Run `npm test` again. It should pass. A monitor can still ask if the server is up while chat is paused.
