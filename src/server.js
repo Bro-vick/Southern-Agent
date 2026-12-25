@@ -126,11 +126,13 @@ export function createApp({
   runChat = defaultRunChat,
   catalog = getCatalog(),
   stock = getStock(),
-  memory = createMemoryStore(),
+  memory,
+  memoryOptions,
   log = () => {},
   now = Date.now,
   rateLimit,
 } = {}) {
+  const store = memory ?? createMemoryStore({ now, ...(memoryOptions ?? {}) });
   const app = express();
   const startedAt = now();
   const chatLimiter = typeof rateLimit === "function"
@@ -169,7 +171,7 @@ export function createApp({
       res.status(400).json({ error: parsed.error });
       return;
     }
-    const messages = memory.read(parsed.id);
+    const messages = store.read(parsed.id);
     if (!messages) {
       res.status(404).json({ error: "That chat is not in memory. Starting the server again clears it." });
       return;
@@ -183,7 +185,7 @@ export function createApp({
       res.status(400).json({ error: parsed.error || "session_id must be the id from an earlier reply." });
       return;
     }
-    memory.clear(parsed.id);
+    store.clear(parsed.id);
     res.status(204).end();
   });
 
@@ -210,8 +212,8 @@ export function createApp({
       const parsedId = parseSessionId(req.body?.session_id);
       if (!parsedId.ok) throw httpError(400, parsedId.error);
 
-      const sessionId = parsedId.id ?? memory.createId();
-      const history = memory.add(sessionId, { role: "user", content: parsedMessage.text });
+      const sessionId = parsedId.id ?? store.createId();
+      const history = store.add(sessionId, { role: "user", content: parsedMessage.text });
       const stream = req.body?.stream === true;
       if (stream) {
         res.status(200);
@@ -224,7 +226,7 @@ export function createApp({
           onEvent: stream ? (event) => writeSse(res, event.type, event) : undefined,
         });
         const reply = typeof result.reply === "string" ? result.reply : "";
-        memory.add(sessionId, { role: "assistant", content: reply.slice(0, 2000) });
+        store.add(sessionId, { role: "assistant", content: reply.slice(0, 2000) });
         const payload = {
           reply,
           session_id: sessionId,
@@ -239,7 +241,7 @@ export function createApp({
         }
         res.json(payload);
       } catch (err) {
-        memory.dropLast(sessionId);
+        store.dropLast(sessionId);
         if (stream) {
           const httpError = toHttpError(err);
           writeSse(res, "error", { error: httpError.error });

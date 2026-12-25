@@ -3,7 +3,11 @@ import { randomUUID } from "node:crypto";
 /**
  * Short-term memory for one running server.
  * A chat session is a list of user and assistant turns, kept in a Map.
- * Restart the process and the Map is empty. That is the whole store.
+ * Restart the process and the Map is empty.
+ *
+ * A session that sits unused for SESSION_TTL_MS is forgotten. The store
+ * also keeps at most MAX_SESSIONS chats, and drops the least recently
+ * used one when a new chat would go over that cap.
  *
  * Groq's free tier is about 8,000 tokens per minute. We do not send the
  * whole chat forever. Each request keeps the newest turns that fit in
@@ -14,7 +18,8 @@ import { randomUUID } from "node:crypto";
 export const MAX_MESSAGE_CHARS = 500;
 export const HISTORY_TOKEN_BUDGET = 1200;
 export const MESSAGE_OVERHEAD = 4;
-export const MAX_SESSIONS = 100;
+export const MAX_SESSIONS = 200;
+export const SESSION_TTL_MS = 30 * 60 * 1000;
 
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -68,16 +73,52 @@ export function trimToTokenBudget(messages, {
   return kept.reverse();
 }
 
-export function createMemoryStore() {
+export function createMemoryStore({
+  ttlMs = SESSION_TTL_MS,
+  maxSessions = MAX_SESSIONS,
+  now = () => Date.now(),
+} = {}) {
   const sessions = new Map();
 
-  function touch(id, messages) {
-    sessions.delete(id);
-    sessions.set(id, { messages, updatedAt: Date.now() });
-    while (sessions.size > MAX_SESSIONS) {
-      const oldest = sessions.keys().next().value;
-      sessions.delete(oldest);
+  function isExpired(session, current) {
+    return current - session.lastActiveAt >= ttlMs;
+  }
+
+  function pruneExpired(current = now()) {
+    for (const [id, session] of sessions) {
+      if (isExpired(session, current)) sessions.delete(id);
     }
+  }
+
+  function remember(id, messages, current) {
+    sessions.delete(id);
+    sessions.set(id, { messages, lastActiveAt: current });
+  }
+
+  function evictForNewSession(current) {
+    pruneExpired(current);
+    while (sessions.size >= maxSessions) {
+      let oldestId = null;
+      let oldestAt = Infinity;
+      for (const [id, session] of sessions) {
+        if (session.lastActiveAt < oldestAt) {
+          oldestAt = session.lastActiveAt;
+          oldestId = id;
+        }
+      }
+      if (oldestId == null) break;
+      sessions.delete(oldestId);
+    }
+  }
+
+  function liveSession(id) {
+    const session = sessions.get(id);
+    if (!session) return null;
+    if (isExpired(session, now())) {
+      sessions.delete(id);
+      return null;
+    }
+    return session;
   }
 
   return {
@@ -86,35 +127,47 @@ export function createMemoryStore() {
     },
 
     has(id) {
-      return sessions.has(id);
+      return liveSession(id) != null;
     },
 
     read(id) {
       const session = sessions.get(id);
       if (!session) return null;
+      const current = now();
+      if (isExpired(session, current)) {
+        sessions.delete(id);
+        return [];
+      }
+      session.lastActiveAt = current;
+      sessions.delete(id);
+      sessions.set(id, session);
       return session.messages.map((message) => ({ ...message }));
     },
 
     add(id, message) {
-      const existing = sessions.get(id)?.messages ?? [];
-      const messages = trimToTokenBudget([...existing, { role: message.role, content: message.content }]);
-      touch(id, messages);
+      const current = now();
+      const existing = liveSession(id);
+      if (!existing) evictForNewSession(current);
+      const prior = existing?.messages ?? [];
+      const messages = trimToTokenBudget([...prior, { role: message.role, content: message.content }]);
+      remember(id, messages, current);
       return messages.map((item) => ({ ...item }));
     },
 
     ids() {
+      pruneExpired();
       return [...sessions.keys()];
     },
 
     dropLast(id) {
-      const session = sessions.get(id);
+      const session = liveSession(id);
       if (!session || session.messages.length === 0) return;
       session.messages.pop();
       if (session.messages.length === 0) {
         sessions.delete(id);
         return;
       }
-      session.updatedAt = Date.now();
+      remember(id, session.messages, now());
     },
 
     clear(id) {
