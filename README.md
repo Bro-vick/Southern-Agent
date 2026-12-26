@@ -19,6 +19,7 @@ Catalog prices and warehouse counts are **sample data** for this project. They a
 - `GET /api/health` reports status and uptime. Each request is logged as method, path, status, and duration, with no message body and no secrets
 - `POST /api/chat` is limited per IP: 10 requests a minute. Extra chats get HTTP 429 and a `Retry-After` header, and the model is not called
 - Chat sessions expire after 30 minutes of inactivity, and the server keeps at most 200 sessions, dropping the least recently used one when it is full
+- A Groq call that hangs is aborted after 15 seconds, and the chat returns a timeout instead of waiting forever
 - `search_products`: find sample catalog rows by the customer's words. Prices and product ids are not pasted into the prompt
 - `calculate_paint`: wall area, litres, tins, and sample cost in naira for a rectangular room
 - `calculate_multi_room`: several rooms priced as one purchase, so litres are summed before tins are rounded up
@@ -104,6 +105,7 @@ src/validateChat.js      Chat request checks, before the model
 src/retry.js             Pause and retry a Groq 429
 src/log.js               One request log line, with no body
 src/rateLimit.js         Per-IP chat limit, fixed window
+src/timeout.js           Abort a Groq call that takes too long
 src/paint.js             Area, litres, tins, naira
 src/stock.js             Sample warehouse lookup
 src/quote.js             Copyable sample quote
@@ -148,7 +150,7 @@ The page works without a key far enough to show the catalog. Sending a message t
 npm test
 ```
 
-`test/paint.test.js` checks the room maths against the table above, including two rooms that share one 20 L tin. `test/stock.test.js` checks the warehouse counts. `test/quote.test.js` checks the quote text and the warning. `test/search.test.js` checks which products a query returns. `test/agent.test.js` feeds a fake model that requests a tool, and checks that the loop runs that tool. `test/retry.test.js` makes the fake model return 429 once, then succeed, and checks that a 401 is not retried. `test/memory.test.js` checks that `DELETE /api/sessions/:id` forgets the old turns, that a bad session id is rejected, and that a session expires after its idle time or is dropped when the store is full. `test/log.test.js` checks health uptime and that a request log line leaves the chat message out. `test/rateLimit.test.js` checks the per-IP chat limit with a fake clock. Nothing in the suite calls Groq.
+`test/paint.test.js` checks the room maths against the table above, including two rooms that share one 20 L tin. `test/stock.test.js` checks the warehouse counts. `test/quote.test.js` checks the quote text and the warning. `test/search.test.js` checks which products a query returns. `test/agent.test.js` feeds a fake model that requests a tool, and checks that the loop runs that tool. `test/retry.test.js` makes the fake model return 429 once, then succeed, and checks that a 401 is not retried. `test/memory.test.js` checks that `DELETE /api/sessions/:id` forgets the old turns, that a bad session id is rejected, and that a session expires after its idle time or is dropped when the store is full. `test/log.test.js` checks health uptime and that a request log line leaves the chat message out. `test/rateLimit.test.js` checks the per-IP chat limit with a fake clock. `test/timeout.test.js` checks that a hanging model is aborted and that the chat route returns 504. Nothing in the suite calls Groq.
 
 GitHub Actions (`.github/workflows/test.yml`) runs `npm test` on Node 20 for every push.
 
@@ -173,6 +175,7 @@ The first roadmap is done. These are the next small features.
 - [x] **Per-IP chat rate limit.** Done in the 25 December 2026 AM build. `POST /api/chat` allows 10 requests per IP per minute. The next chat returns 429 and `Retry-After`. Health, catalog, and session routes stay open.
 - [x] **Session expiry and memory cap.** Done in the 25 December 2026 PM build. A chat unused for 30 minutes is forgotten. The store keeps at most 200 sessions and drops the least recently used one when it is full.
 - [x] **Multi-room paint estimate.** Done in the 26 December 2026 AM build. `calculate_multi_room` sums litres across rooms, then buys tins once on that total.
+- [x] **Model request timeout.** Done in the 26 December 2026 PM build. A Groq call that hangs is aborted after 15 seconds. The chat returns 504, and a timeout is not retried.
 
 ## Stack
 

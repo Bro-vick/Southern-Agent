@@ -571,3 +571,40 @@ Rounding each room on its own is the bug this tool exists to avoid.
 2. Run `npm test`. The test "buys one 20 L tin for two rooms that each need 9.8 litres" should fail, because each room would count as its own tin.
 3. Put the single round-up on the combined litres back.
 4. Run `npm test` again. It should pass. Two rooms that fit in one tin should stay one tin.
+
+## 2026-12-26 (PM) — Stop waiting when the model goes quiet
+
+26 December 2026, evening.
+
+### What was built
+
+Model request timeout. This is the sixth Phase 2 feature.
+
+`withTimeout` in `src/timeout.js` starts an `AbortController` and a timer. The agent passes that `AbortSignal` into the OpenAI client as `{ signal }`. If Groq has not answered in time, the timer aborts the controller, the HTTP call is cancelled, and the chat throws an error with `status = 504` and `code = "MODEL_TIMEOUT"`.
+
+The default wait is 15 seconds. `timeoutMs` can override it for a test. `GROQ_TIMEOUT_MS` can override it for the running server. The timer is cleared in `finally`, whether the call succeeded, failed, or timed out.
+
+`withRateLimitRetry` still retries only a 429. A timeout is not a "try again immediately" error. `POST /api/chat` returns HTTP 504 and `The assistant took too long to reply. Please try again.` If the reply was already streaming, the same sentence is sent as an SSE `error` event.
+
+### The idea, in plain words
+
+A network call can hang. The other side accepts the connection and then says nothing. Without a timeout, Express waits forever, the customer stares at "Checking…", and the server holds that request open.
+
+`AbortController` is the cancel button. `AbortSignal` is what you hand to `fetch` or to the OpenAI client. Aborting the controller tells the client to drop the in-flight request. Ignoring the promise is not the same thing: the request would keep running in the background.
+
+`clearTimeout` in `finally` matters because a leftover timer keeps the event loop alive and can fire after the answer has already been sent. Every path out of `withTimeout` clears it.
+
+A small example from the test: the fake model never answers. After 25 ms the signal is aborted, the agent throws `MODEL_TIMEOUT`, and the chat route returns 504. A model that answers at once still returns its sentence, and the timer is cleared.
+
+### Why this matters to an employer
+
+An LLM API is a network dependency. Production code puts a deadline on it, cancels the real request, and tells the caller what happened. You can say: "Each Groq call has a 15 second timeout. AbortController cancels the request. The chat returns 504, and a timeout is not retried like a 429."
+
+### Try this yourself
+
+A timeout must not be treated like a rate limit.
+
+1. In `withRateLimitRetry`, also retry when `error.code` is `"MODEL_TIMEOUT"`.
+2. Run `npm test`. The test "does not retry a model timeout" should fail, because the fake task would run more than once.
+3. Put the retry rule back: only a 429 is retried.
+4. Run `npm test` again. It should pass. A hung model should fail once, not three times.
