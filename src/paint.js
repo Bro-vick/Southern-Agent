@@ -77,6 +77,26 @@ function resolveProduct(products, productId) {
   return product;
 }
 
+function measureRoom(input, product) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    throw new Error("Each room must be an object.");
+  }
+  const length = readDimension(input.length_m, "length_m");
+  const width = readDimension(input.width_m, "width_m");
+  const height = readDimension(input.height_m, "height_m");
+  const coats = readWhole(input.coats, "coats", { min: 1, max: 5, fallback: DEFAULT_COATS });
+  const doors = readWhole(input.doors, "doors", { min: 0, max: 20, fallback: 0 });
+  const windows = readWhole(input.windows, "windows", { min: 0, max: 20, fallback: 0 });
+
+  const gross = 2 * (length + width) * height;
+  const openings = doors * DOOR_AREA_M2 + windows * WINDOW_AREA_M2;
+  const net = Math.max(0, gross - openings);
+  const paintable = net * coats;
+  const litres = paintable === 0 ? 0 : round2(paintable / product.coverage_m2_per_litre);
+
+  return { coats, doors, windows, gross, openings, net, paintable, litres };
+}
+
 function quoteFor(product, paintableArea) {
   const litres = paintableArea === 0 ? 0 : round2(paintableArea / product.coverage_m2_per_litre);
   const tins = tinsNeeded(litres, product.tin_litres);
@@ -126,18 +146,8 @@ export function calculatePaint(input = {}, catalog) {
     throw new Error("A product catalog is required.");
   }
 
-  const length = readDimension(input.length_m, "length_m");
-  const width = readDimension(input.width_m, "width_m");
-  const height = readDimension(input.height_m, "height_m");
-  const coats = readWhole(input.coats, "coats", { min: 1, max: 5, fallback: DEFAULT_COATS });
-  const doors = readWhole(input.doors, "doors", { min: 0, max: 20, fallback: 0 });
-  const windows = readWhole(input.windows, "windows", { min: 0, max: 20, fallback: 0 });
   const product = resolveProduct(catalog.products, input.product_id);
-
-  const gross = 2 * (length + width) * height;
-  const openings = doors * DOOR_AREA_M2 + windows * WINDOW_AREA_M2;
-  const net = Math.max(0, gross - openings);
-  const paintable = net * coats;
+  const { coats, doors, windows, gross, openings, net, paintable } = measureRoom(input, product);
   const quote = quoteFor(product, paintable);
   const alternatives = catalog.products
     .filter((item) => item.line === product.line && item.id !== product.id)
@@ -184,5 +194,72 @@ export function calculatePaint(input = {}, catalog) {
     alternatives,
     note,
     summary: buildSummary({ product, wallArea, coats, quote, alternatives, note }),
+  };
+}
+
+export const MAX_ROOMS = 20;
+
+function readRoomName(value, index) {
+  if (value == null || value === "") return `Room ${index + 1}`;
+  if (typeof value !== "string") {
+    throw new Error("name must be a string.");
+  }
+  const name = value.trim();
+  return name || `Room ${index + 1}`;
+}
+
+/**
+ * Price several rooms as one purchase.
+ * Litres are summed first. Tins are rounded up once, on that total,
+ * so two rooms that fit in one tin are not charged as two tins.
+ *
+ * @param {{ product_id?: string, rooms?: object[] }} input
+ * @param {{ notice: string, products: object[] }} catalog
+ */
+export function calculateMultiRoom(input = {}, catalog) {
+  if (!catalog || !Array.isArray(catalog.products)) {
+    throw new Error("A product catalog is required.");
+  }
+  if (!Array.isArray(input.rooms) || input.rooms.length === 0) {
+    throw new Error("rooms must be a non-empty array.");
+  }
+  if (input.rooms.length > MAX_ROOMS) {
+    throw new Error(`rooms must contain at most ${MAX_ROOMS} rooms.`);
+  }
+
+  const product = resolveProduct(catalog.products, input.product_id);
+  const rooms = input.rooms.map((room, index) => {
+    const measured = measureRoom(room, product);
+    return {
+      name: readRoomName(room?.name, index),
+      paintable_area_m2: round2(measured.net),
+      litres: measured.litres,
+    };
+  });
+
+  const totalPaintable = round2(rooms.reduce((sum, room) => sum + room.paintable_area_m2, 0));
+  const totalLitres = round2(rooms.reduce((sum, room) => sum + room.litres, 0));
+  const tins = tinsNeeded(totalLitres, product.tin_litres);
+
+  return {
+    sample_data: true,
+    currency: "NGN",
+    price_notice: catalog.notice,
+    product: {
+      id: product.id,
+      name: product.name,
+      finish: product.finish,
+      use: product.use,
+      colour: product.colour,
+      tin_litres: product.tin_litres,
+      price_ngn: product.price_ngn,
+      coverage_m2_per_litre: product.coverage_m2_per_litre,
+    },
+    rooms,
+    total_paintable_area_m2: totalPaintable,
+    total_litres: totalLitres,
+    tins_needed: tins,
+    sample_cost_ngn: tins * product.price_ngn,
+    note: catalog.notice,
   };
 }

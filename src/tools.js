@@ -1,4 +1,4 @@
-import { calculatePaint, DEFAULT_PRODUCT_ID } from "./paint.js";
+import { calculateMultiRoom, calculatePaint, DEFAULT_PRODUCT_ID, MAX_ROOMS } from "./paint.js";
 import { draftQuote } from "./quote.js";
 import { DEFAULT_SEARCH_LIMIT, searchProducts } from "./search.js";
 import { checkStock, LOW_STOCK_TINS } from "./stock.js";
@@ -72,11 +72,50 @@ export function createTools(catalog, stock) {
         type: "function",
         function: {
           name: "calculate_paint",
-          description: `Estimate paintable wall area, litres, tins, and sample cost for one rectangular room. Measurements are metres. Defaults to product ${DEFAULT_PRODUCT_ID} and 2 coats when those are omitted. Each door is 2 square metres and each window is 1.5 square metres. Ceilings are not included. This does not check the warehouse. Use check_stock for availability. For a copyable quote document, use draft_quote instead.`,
+          description: `Estimate paintable wall area, litres, tins, and sample cost for one rectangular room. Measurements are metres. Defaults to product ${DEFAULT_PRODUCT_ID} and 2 coats when those are omitted. Each door is 2 square metres and each window is 1.5 square metres. Ceilings are not included. This does not check the warehouse. Use check_stock for availability. For two or more rooms together, use calculate_multi_room. For a copyable quote document, use draft_quote instead.`,
           parameters: {
             type: "object",
             properties: room,
             required: ["length_m", "width_m", "height_m"],
+            additionalProperties: false,
+          },
+        },
+      },
+      {
+        type: "function",
+        function: {
+          name: "calculate_multi_room",
+          description: `Estimate several rectangular rooms as one paint purchase. Sum the litres first, then round up to tins once on the combined total. Use this when the customer asks for two or more rooms together. Use calculate_paint for a single room. Measurements are metres. At most ${MAX_ROOMS} rooms. Ceilings are not included.`,
+          parameters: {
+            type: "object",
+            properties: {
+              product_id: {
+                type: "string",
+                description: `Catalog product id returned by search_products. Do not guess an id. Omit to use ${DEFAULT_PRODUCT_ID}.`,
+              },
+              rooms: {
+                type: "array",
+                description: "One entry per room. At least 1 and at most 20.",
+                items: {
+                  type: "object",
+                  properties: {
+                    name: {
+                      type: "string",
+                      description: "Optional room name. Defaults to Room 1, Room 2, and so on.",
+                    },
+                    length_m: room.length_m,
+                    width_m: room.width_m,
+                    height_m: room.height_m,
+                    coats: room.coats,
+                    doors: room.doors,
+                    windows: room.windows,
+                  },
+                  required: ["length_m", "width_m", "height_m"],
+                  additionalProperties: false,
+                },
+              },
+            },
+            required: ["rooms"],
             additionalProperties: false,
           },
         },
@@ -131,6 +170,9 @@ export function createTools(catalog, stock) {
       }
       if (name === "calculate_paint") {
         return calculatePaint(args ?? {}, catalog);
+      }
+      if (name === "calculate_multi_room") {
+        return calculateMultiRoom(args ?? {}, catalog);
       }
       if (name === "check_stock") {
         return checkStock(args ?? {}, { catalog, stock });

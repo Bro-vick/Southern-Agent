@@ -167,15 +167,22 @@ function toolCard(tool) {
     ? tool.ok
       ? "Stock check · sample warehouse"
       : "Stock check"
-    : tool.ok
-      ? "Paint calculator · sample price"
-      : "Paint calculator";
+    : tool.name === "calculate_multi_room"
+      ? tool.ok
+        ? "Multi-room estimate · sample price"
+        : "Multi-room estimate"
+      : tool.ok
+        ? "Paint calculator · sample price"
+        : "Paint calculator";
 
   if (!tool.ok) {
     line.textContent = tool.error || (stockCheck ? "The stock check could not finish." : "The calculator could not finish.");
   } else if (stockCheck && tool.result) {
     const result = tool.result;
     line.textContent = `${result.tins_on_hand} on hand · asked for ${result.tins_requested} · ${result.status.split("_").join(" ")}`;
+  } else if (tool.name === "calculate_multi_room" && tool.result) {
+    const result = tool.result;
+    line.textContent = `${result.rooms?.length || 0} rooms · ${result.total_paintable_area_m2} m² of wall · ${result.total_litres} L · ${result.tins_needed} × ${result.product?.tin_litres} L · ${formatNaira(result.sample_cost_ngn)}`;
   } else if (tool.result) {
     const result = tool.result;
     line.textContent = `${result.wall_area_m2} m² of wall · ${result.litres_needed} L · ${result.tins_needed} × ${result.tin_litres} L · ${formatNaira(result.total_cost_ngn)}`;
@@ -191,7 +198,7 @@ function appendAssistant(data) {
   const item = document.createElement("li");
   item.className = "bubble assistant";
   for (const tool of data.tools || []) {
-    if (tool.name === "calculate_paint" || tool.name === "check_stock" || tool.name === "draft_quote" || tool.name === "search_products") {
+    if (tool.name === "calculate_paint" || tool.name === "calculate_multi_room" || tool.name === "check_stock" || tool.name === "draft_quote" || tool.name === "search_products") {
       item.append(toolCard(tool));
     }
   }
