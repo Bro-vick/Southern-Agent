@@ -1,4 +1,5 @@
 import dotenv from "dotenv";
+import { readTimeoutMs } from "./timeout.js";
 
 dotenv.config();
 
@@ -23,5 +24,8 @@ export const config = {
   groqBaseURL: GROQ_BASE_URL,
   get model() {
     return process.env.GROQ_MODEL?.trim() || DEFAULT_MODEL;
+  },
+  get timeoutMs() {
+    return readTimeoutMs(process.env.GROQ_TIMEOUT_MS);
   },
 };

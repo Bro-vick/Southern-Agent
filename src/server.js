@@ -11,6 +11,7 @@ import { createMemoryStore, parseSessionId, parseUserMessage, trimToTokenBudget 
 import { createRateLimiter } from "./rateLimit.js";
 import { buildSystemPrompt } from "./prompt.js";
 import { createTools } from "./tools.js";
+import { isTimeoutError, MODEL_TIMEOUT_MESSAGE } from "./timeout.js";
 import { validateChatBody } from "./validateChat.js";
 
 const publicDir = fileURLToPath(new URL("../public/", import.meta.url));
@@ -50,6 +51,7 @@ async function defaultRunChat(history, hooks = {}) {
     tools: createTools(catalog, stock),
     maxIterations: DEFAULT_MAX_ITERATIONS,
     onEvent: hooks.onEvent,
+    timeoutMs: config.timeoutMs,
   });
 }
 
@@ -113,6 +115,12 @@ function toHttpError(err) {
     return {
       status: 429,
       error: "Groq is still rate limiting after a short wait. Try again in a moment.",
+    };
+  }
+  if (isTimeoutError(err)) {
+    return {
+      status: 504,
+      error: MODEL_TIMEOUT_MESSAGE,
     };
   }
   console.error(err);

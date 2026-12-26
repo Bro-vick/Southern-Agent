@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { withRateLimitRetry } from "./retry.js";
+import { DEFAULT_TIMEOUT_MS, withTimeout } from "./timeout.js";
 
 /**
  * The agent loop, written by hand.
@@ -209,6 +210,8 @@ function toAssistantMessage(message, toolCalls) {
  *        which is what the tests use.
  * @param {(ms: number) => Promise<void>} [options.sleep]
  *        Used after a Groq 429. Tests pass a fake clock so they do not wait.
+ * @param {number} [options.timeoutMs]
+ *        How long one model call may take. The request is aborted after this.
  */
 export async function runAgent({
   client,
@@ -218,6 +221,7 @@ export async function runAgent({
   maxIterations = DEFAULT_MAX_ITERATIONS,
   onEvent,
   sleep,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
 }) {
   if (!client?.chat?.completions?.create) {
     throw new Error("The agent needs a chat client.");
@@ -233,9 +237,11 @@ export async function runAgent({
   for (let step = 0; step < limit; step += 1) {
     const params = buildCompletionParams({ model, messages: conversation, tools });
     const response = await withRateLimitRetry(async () => {
-      if (!onEvent) return client.chat.completions.create(params);
-      const stream = await client.chat.completions.create({ ...params, stream: true });
-      return collectStream(stream, onEvent);
+      return withTimeout(async (signal) => {
+        if (!onEvent) return client.chat.completions.create(params, { signal });
+        const stream = await client.chat.completions.create({ ...params, stream: true }, { signal });
+        return collectStream(stream, onEvent);
+      }, { timeoutMs });
     }, sleep ? { sleep } : {});
 
     const message = response?.choices?.[0]?.message;
