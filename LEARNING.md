@@ -536,3 +536,38 @@ A read should count as activity.
 2. Run `npm test`. The test "keeps a session alive when activity refreshes the expiry window" should fail, because the read no longer extends the idle time.
 3. Put the refresh back.
 4. Run `npm test` again. It should pass. A customer who reloads the page should not lose a chat that is still inside the 30 minutes.
+
+## 2026-12-26 (AM) — Add the litres before you buy the tins
+
+26 December 2026, morning.
+
+### What was built
+
+Multi-room paint estimate. This is the fifth Phase 2 feature.
+
+`calculateMultiRoom` in `src/paint.js` takes one `product_id` and a list of rooms. Each room uses the same validation and the same wall-area and litres maths as `calculate_paint`. The new tool then adds the litres, and only after that does it round up to tins and price the sample cost.
+
+Two of the sample rooms each need 9.8 L. Priced separately, each room buys its own 20 L tin: 2 tins, ₦73,000. Priced together, 19.6 L fits in one 20 L tin: ₦36,500.
+
+`src/tools.js` offers `calculate_multi_room`. The prompt tells the model to use it for two or more rooms together, and `calculate_paint` for one room.
+
+### The idea, in plain words
+
+A tin is a whole object. You cannot buy 0.98 of a tin. If you round up in each room and then add the tins, you charge for paint the customer will never open. The shop adds the litres for the job, then buys enough tins for that total.
+
+The formula lives in one helper. `calculate_paint` and `calculate_multi_room` both call it. If a door is still 2 m², both answers change together. A second copy of the formula is how two tools start disagreeing.
+
+A small example from the test: two rooms named from the input, or `Room 2` when the name is omitted. Each room reports 49 m² and 9.8 L. The total is 98 m² and 19.6 L, one tin, ₦36,500.
+
+### Why this matters to an employer
+
+Business rules often depend on the order of the steps. Rounding too early is a real overcharge. Reusing one helper is how you keep that rule in one place. You can say: "Multi-room estimates sum the litres first, then round up to tins once. Both calculators share the single-room formula. The test checks that two 9.8 L rooms buy one 20 L tin, not two."
+
+### Try this yourself
+
+Rounding each room on its own is the bug this tool exists to avoid.
+
+1. In `calculateMultiRoom`, set `tins_needed` to the sum of `Math.ceil(room.litres / product.tin_litres)` for each room, instead of rounding once on `total_litres`.
+2. Run `npm test`. The test "buys one 20 L tin for two rooms that each need 9.8 litres" should fail, because each room would count as its own tin.
+3. Put the single round-up on the combined litres back.
+4. Run `npm test` again. It should pass. Two rooms that fit in one tin should stay one tin.
