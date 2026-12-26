@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { getCatalog, loadCatalog } from "../src/catalog.js";
-import { calculatePaint, tinsNeeded } from "../src/paint.js";
+import { calculateMultiRoom, calculatePaint, tinsNeeded } from "../src/paint.js";
 import { buildSystemPrompt } from "../src/prompt.js";
 
 const catalog = getCatalog();
@@ -138,6 +138,68 @@ describe("calculatePaint", () => {
   });
 });
 
+const sampleRoom = {
+  length_m: 5,
+  width_m: 4,
+  height_m: 3,
+  coats: 2,
+  doors: 1,
+  windows: 2,
+};
+
+describe("calculateMultiRoom", () => {
+  it("buys one 20 L tin for two rooms that each need 9.8 litres", () => {
+    const result = calculateMultiRoom(
+      {
+        product_id: "southern-standard-matt-20",
+        rooms: [
+          { name: "Parlour", ...sampleRoom },
+          { ...sampleRoom },
+        ],
+      },
+      catalog,
+    );
+
+    assert.equal(result.rooms.length, 2);
+    assert.equal(result.rooms[0].name, "Parlour");
+    assert.equal(result.rooms[1].name, "Room 2");
+    assert.equal(result.rooms[0].paintable_area_m2, 49);
+    assert.equal(result.rooms[0].litres, 9.8);
+    assert.equal(result.rooms[1].litres, 9.8);
+    assert.equal(result.total_paintable_area_m2, 98);
+    assert.equal(result.total_litres, 19.6);
+    assert.equal(result.tins_needed, 1);
+    assert.equal(result.sample_cost_ngn, 36500);
+    assert.match(result.note, /SAMPLE DATA/);
+    assert.equal(result.product.id, "southern-standard-matt-20");
+  });
+
+  it("rejects an empty list, too many rooms, a bad room, and an unknown product", () => {
+    assert.throws(
+      () => calculateMultiRoom({ product_id: "southern-standard-matt-20", rooms: [] }, catalog),
+      /rooms must be a non-empty array/,
+    );
+    assert.throws(
+      () => calculateMultiRoom({
+        product_id: "southern-standard-matt-20",
+        rooms: Array.from({ length: 21 }, () => ({ ...sampleRoom })),
+      }, catalog),
+      /at most 20/,
+    );
+    assert.throws(
+      () => calculateMultiRoom({
+        product_id: "southern-standard-matt-20",
+        rooms: [{ ...sampleRoom, length_m: 0 }],
+      }, catalog),
+      /length_m/,
+    );
+    assert.throws(
+      () => calculateMultiRoom({ product_id: "nope", rooms: [sampleRoom] }, catalog),
+      /Unknown product "nope"/,
+    );
+  });
+});
+
 describe("tinsNeeded", () => {
   it("rounds up only past an exact tin", () => {
     assert.equal(tinsNeeded(0, 4), 0);
@@ -169,6 +231,7 @@ describe("sample catalog", () => {
     const prompt = buildSystemPrompt(catalog);
     assert.match(prompt, /search_products/);
     assert.match(prompt, /calculate_paint/);
+    assert.match(prompt, /calculate_multi_room/);
     assert.match(prompt, /SAMPLE DATA/);
     assert.match(prompt, /Port Harcourt/);
     assert.doesNotMatch(prompt, /southern-standard-matt-20/);

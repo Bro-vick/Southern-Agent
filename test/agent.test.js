@@ -308,6 +308,43 @@ describe("calculate_paint through the loop", () => {
   });
 });
 
+describe("calculate_multi_room through the loop", () => {
+  const tools = createTools(getCatalog());
+
+  it("runs the multi-room calculator the model asked for", async () => {
+    const room = {
+      length_m: 5,
+      width_m: 4,
+      height_m: 3,
+      coats: 2,
+      doors: 1,
+      windows: 2,
+    };
+    const client = scriptedClient([
+      toolCallResponse("call_rooms", "calculate_multi_room", {
+        product_id: "southern-standard-matt-20",
+        rooms: [room, room],
+      }),
+      textResponse("Two rooms need 19.6 litres, so one 20 litre tin at ₦36,500 on the sample list."),
+    ]);
+
+    const result = await runAgent({
+      client,
+      model: "test-model",
+      messages: [{ role: "user", content: "Price two rooms, each 5 by 4 by 3, with 1 door and 2 windows." }],
+      tools,
+    });
+
+    assert.equal(result.tools[0].name, "calculate_multi_room");
+    assert.equal(result.tools[0].ok, true);
+    assert.equal(result.tools[0].result.total_litres, 19.6);
+    assert.equal(result.tools[0].result.tins_needed, 1);
+    assert.equal(result.tools[0].result.sample_cost_ngn, 36500);
+    const tool = client.requests[1].messages.find((message) => message.role === "tool");
+    assert.equal(JSON.parse(tool.content).tins_needed, 1);
+  });
+});
+
 describe("check_stock through the loop", () => {
   const tools = createTools(getCatalog(), getStock());
 
@@ -326,7 +363,7 @@ describe("check_stock through the loop", () => {
 
     assert.deepEqual(
       client.requests[0].tools.map((tool) => tool.function.name),
-      ["search_products", "calculate_paint", "check_stock", "draft_quote"],
+      ["search_products", "calculate_paint", "calculate_multi_room", "check_stock", "draft_quote"],
     );
     assert.equal(result.tools.length, 1);
     assert.equal(result.tools[0].name, "check_stock");
