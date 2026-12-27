@@ -391,7 +391,7 @@ describe("check_stock through the loop", () => {
 
     assert.deepEqual(
       client.requests[0].tools.map((tool) => tool.function.name),
-      ["search_products", "calculate_paint", "calculate_multi_room", "recommend_tin_mix", "check_stock", "draft_quote"],
+      ["search_products", "calculate_paint", "calculate_multi_room", "recommend_tin_mix", "check_stock", "draft_quote", "draft_multi_room_quote"],
     );
     assert.equal(result.tools.length, 1);
     assert.equal(result.tools[0].name, "check_stock");
@@ -460,6 +460,43 @@ describe("check_stock through the loop", () => {
     assert.equal(result.tools[1].result.can_fill, true);
     const ids = client.requests[1].messages.filter((message) => message.role === "tool").map((message) => message.tool_call_id);
     assert.deepEqual(ids, ["paint", "stock"]);
+  });
+});
+
+describe("draft_multi_room_quote through the loop", () => {
+  const tools = createTools(getCatalog(), getStock());
+
+  it("runs the multi-room quote the model asked for", async () => {
+    const client = scriptedClient([
+      toolCallResponse("call_multi_quote", "draft_multi_room_quote", {
+        customer_name: "Ada Obi",
+        product_id: "southern-standard-matt-20",
+        rooms: [
+          { name: "Parlour", ...{
+            length_m: 5, width_m: 4, height_m: 3, coats: 2, doors: 1, windows: 2,
+          } },
+          { name: "Bedroom", ...{
+            length_m: 5, width_m: 4, height_m: 3, coats: 2, doors: 1, windows: 2,
+          } },
+        ],
+      }),
+      textResponse("Here is the sample quote for Ada Obi."),
+    ]);
+
+    const result = await runAgent({
+      client,
+      model: "test-model",
+      messages: [{ role: "user", content: "Draft a quote for Ada Obi for the parlour and the bedroom." }],
+      tools,
+    });
+
+    assert.equal(result.tools[0].name, "draft_multi_room_quote");
+    assert.equal(result.tools[0].ok, true);
+    assert.match(result.tools[0].result.text, /For: Ada Obi/);
+    assert.match(result.tools[0].result.text, /Parlour: 49 m², 9\.8 L/);
+    assert.equal(result.tools[0].result.calculation.tins_needed, 1);
+    const tool = client.requests[1].messages.find((message) => message.role === "tool");
+    assert.equal(JSON.parse(tool.content).quote_text.includes("Bedroom: 49 m², 9.8 L"), true);
   });
 });
 
