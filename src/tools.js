@@ -2,6 +2,7 @@ import { calculateMultiRoom, calculatePaint, DEFAULT_PRODUCT_ID, MAX_ROOMS } fro
 import { draftQuote } from "./quote.js";
 import { DEFAULT_SEARCH_LIMIT, searchProducts } from "./search.js";
 import { checkStock, LOW_STOCK_TINS } from "./stock.js";
+import { MAX_LITRES, recommendTinMix } from "./tinMix.js";
 
 /**
  * Tools the model is allowed to ask for.
@@ -123,6 +124,28 @@ export function createTools(catalog, stock) {
       {
         type: "function",
         function: {
+          name: "recommend_tin_mix",
+          description: `Find the cheapest mix of tin sizes for one paint line. Use this when the customer asks for the cheapest tin combination, or how to mix 20 L and 4 L tins. Pass a product_id from search_products and the litres needed. The mix covers at least those litres. This does not estimate a room. Use calculate_paint or calculate_multi_room for litres from measurements. Litres must be greater than 0 and at most ${MAX_LITRES}.`,
+          parameters: {
+            type: "object",
+            properties: {
+              product_id: {
+                type: "string",
+                description: "Catalog product id returned by search_products. Any tin size of that paint is enough. Do not guess an id.",
+              },
+              litres: {
+                type: "number",
+                description: "Litres the customer needs to buy for. Must be greater than 0.",
+              },
+            },
+            required: ["product_id", "litres"],
+            additionalProperties: false,
+          },
+        },
+      },
+      {
+        type: "function",
+        function: {
           name: "check_stock",
           description: `Look up how many tins of one catalog product are in the sample warehouse. Use this when the customer asks if a paint is in stock, how many tins are on hand, or whether a number of tins can be filled. ${LOW_STOCK_TINS} or fewer tins is low stock. Zero is out of stock. Do not use this to estimate how much paint a room needs.`,
           parameters: {
@@ -173,6 +196,9 @@ export function createTools(catalog, stock) {
       }
       if (name === "calculate_multi_room") {
         return calculateMultiRoom(args ?? {}, catalog);
+      }
+      if (name === "recommend_tin_mix") {
+        return recommendTinMix(args ?? {}, catalog);
       }
       if (name === "check_stock") {
         return checkStock(args ?? {}, { catalog, stock });
