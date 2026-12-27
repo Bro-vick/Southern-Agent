@@ -643,3 +643,38 @@ Buying the large tin first is the greedy mistake.
 2. Run `npm test`. The test "recommends three 4 L matt tins for 9.8 litres" should fail, because the greedy mix is one 20 L tin.
 3. Put the search back: try each large-tin count and fill the rest with the small tin.
 4. Run `npm test` again. It should pass. 9.8 L of matt should stay three 4 L tins.
+
+## 2026-12-27 (PM) — One quote for the whole flat
+
+27 December 2026, evening.
+
+### What was built
+
+Multi-room copyable quote. This is the eighth Phase 2 feature.
+
+`draftMultiRoomQuote` in `src/quote.js` does not redo the paint maths. It calls `calculateMultiRoom` for the room lines, the combined litres, the tin count, and the sample cost. It calls `checkStock` for the warehouse line. It reuses `readCustomerName` and the same `SAMPLE_QUOTE_WARNING` that `draftQuote` already uses.
+
+The copyable text starts with `For: Ada Obi`, then one line per room, such as `Parlour: 49 m², 9.8 L`. After that come the combined area, 19.6 litres, 1 tin of 20 L, ₦36,500, the warehouse line, and the warning. The warning is appended in code. A caller cannot pass a different one.
+
+The chat page shows this quote in the same Copy box as a single-room quote.
+
+### The idea, in plain words
+
+A new document should be a new layout, not a second calculator. If the multi-room quote copied the wall formula, a later fix to door area would update one quote and miss the other. Composing the functions that already exist keeps one source of truth.
+
+The warning is the same idea. It lives in one constant. Both quote tools append that constant. The model is told to repeat the tool text, and it still cannot drop the warning, because the warning is already in the string the tool returns.
+
+A small example from the test: two rooms of the sample size need 19.6 L together, so the quote buys 1 tin of 20 L for ₦36,500, not two separate tins. The warehouse has 18 of those tins, so the quote can be filled.
+
+### Why this matters to an employer
+
+Copy-paste business logic drifts. Shared functions and one warning constant are how a second document stays honest. You can say: "The multi-room quote calls the multi-room calculator and the stock check. The sample-price warning is the same constant as the single-room quote, and the test checks that a caller cannot replace it."
+
+### Try this yourself
+
+The warning has to stay on the quote even when someone tries to swap it.
+
+1. In `draftMultiRoomQuote`, if `input.warning` is a string, append that string instead of `SAMPLE_QUOTE_WARNING`.
+2. Run `npm test`. The test "keeps the sample-price warning even if the caller tries to replace it" should fail.
+3. Put `SAMPLE_QUOTE_WARNING` back as the only ending.
+4. Run `npm test` again. It should pass. Every multi-room quote should still end with the sample-price warning.
