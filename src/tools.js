@@ -1,5 +1,5 @@
 import { calculateMultiRoom, calculatePaint, DEFAULT_PRODUCT_ID, MAX_ROOMS } from "./paint.js";
-import { draftQuote } from "./quote.js";
+import { draftMultiRoomQuote, draftQuote } from "./quote.js";
 import { DEFAULT_SEARCH_LIMIT, searchProducts } from "./search.js";
 import { checkStock, LOW_STOCK_TINS } from "./stock.js";
 import { MAX_LITRES, recommendTinMix } from "./tinMix.js";
@@ -185,6 +185,50 @@ export function createTools(catalog, stock) {
           },
         },
       },
+      {
+        type: "function",
+        function: {
+          name: "draft_multi_room_quote",
+          description:
+            "Write a copyable sample quote for two or more rooms. It runs calculate_multi_room, adds the sample warehouse line for the combined tin count, and always ends with the sample-price warning. Use this when the customer asks for a copyable quote covering two or more rooms. Use draft_quote for a single room. Do not write the quote yourself.",
+          parameters: {
+            type: "object",
+            properties: {
+              customer_name: {
+                type: "string",
+                description: "Name to print on the quote. Omit to use Customer.",
+              },
+              product_id: {
+                type: "string",
+                description: `Catalog product id returned by search_products. Do not guess an id. Omit to use ${DEFAULT_PRODUCT_ID}.`,
+              },
+              rooms: {
+                type: "array",
+                description: "One entry per room. At least 1 and at most 20.",
+                items: {
+                  type: "object",
+                  properties: {
+                    name: {
+                      type: "string",
+                      description: "Optional room name. Defaults to Room 1, Room 2, and so on.",
+                    },
+                    length_m: room.length_m,
+                    width_m: room.width_m,
+                    height_m: room.height_m,
+                    coats: room.coats,
+                    doors: room.doors,
+                    windows: room.windows,
+                  },
+                  required: ["length_m", "width_m", "height_m"],
+                  additionalProperties: false,
+                },
+              },
+            },
+            required: ["rooms"],
+            additionalProperties: false,
+          },
+        },
+      },
     ],
 
     async execute(name, args) {
@@ -205,6 +249,9 @@ export function createTools(catalog, stock) {
       }
       if (name === "draft_quote") {
         return draftQuote(args ?? {}, { catalog, stock });
+      }
+      if (name === "draft_multi_room_quote") {
+        return draftMultiRoomQuote(args ?? {}, { catalog, stock });
       }
       throw new Error(`Unknown tool: ${name}.`);
     },

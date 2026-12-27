@@ -1,4 +1,4 @@
-import { calculatePaint, formatNaira } from "./paint.js";
+import { calculateMultiRoom, calculatePaint, formatNaira } from "./paint.js";
 import { checkStock } from "./stock.js";
 
 /**
@@ -128,6 +128,86 @@ export function draftQuote(input = {}, { catalog, stock } = {}) {
           status: stockResult.status,
         }
       : null,
+    text,
+  };
+}
+
+function renderMultiRoomQuote({ customerName, estimate, stockResult }) {
+  const product = estimate.product;
+  const lines = [
+    "Southern Paints Nigerian Limited",
+    "Port Harcourt",
+    "Sample quote",
+    "",
+    `For: ${customerName}`,
+  ];
+
+  for (const room of estimate.rooms) {
+    lines.push(`${room.name}: ${room.paintable_area_m2} m², ${room.litres} L`);
+  }
+
+  lines.push(
+    "Ceiling: not included",
+    "",
+    `${product.name}, ${product.colour}, ${product.tin_litres} L tin`,
+    `Total paintable wall area: ${estimate.total_paintable_area_m2} m²`,
+    `Paint needed: ${estimate.total_litres} litres`,
+    `Buy: ${estimate.tins_needed} ${tinWord(estimate.tins_needed)} of ${product.tin_litres} L`,
+    `Sample total: ${formatNaira(estimate.sample_cost_ngn)}`,
+  );
+
+  if (stockResult) {
+    lines.push("", stockPhrase(stockResult));
+  }
+
+  lines.push("", SAMPLE_QUOTE_WARNING);
+  return lines.join("\n");
+}
+
+/**
+ * @param {{ customer_name?: string, product_id?: string, rooms?: object[] }} input
+ * @param {{ catalog: object, stock?: object }} sources
+ */
+export function draftMultiRoomQuote(input = {}, { catalog, stock } = {}) {
+  const estimate = calculateMultiRoom(input, catalog);
+  const customerName = readCustomerName(input.customer_name);
+
+  let stockResult = null;
+  if (stock && estimate.tins_needed > 0) {
+    stockResult = checkStock(
+      { product_id: estimate.product.id, tins: estimate.tins_needed },
+      { catalog, stock },
+    );
+  }
+
+  const text = renderMultiRoomQuote({ customerName, estimate, stockResult });
+  if (!text.includes(SAMPLE_QUOTE_WARNING)) {
+    throw new Error("Quote text is missing the sample-price warning.");
+  }
+
+  return {
+    sample_data: true,
+    warning: SAMPLE_QUOTE_WARNING,
+    customer_name: customerName,
+    calculation: {
+      product_id: estimate.product.id,
+      product_name: estimate.product.name,
+      rooms: estimate.rooms,
+      total_paintable_area_m2: estimate.total_paintable_area_m2,
+      total_litres: estimate.total_litres,
+      tins_needed: estimate.tins_needed,
+      tin_litres: estimate.product.tin_litres,
+      sample_cost_ngn: estimate.sample_cost_ngn,
+    },
+    stock: stockResult
+      ? {
+          tins_on_hand: stockResult.tins_on_hand,
+          tins_requested: stockResult.tins_requested,
+          can_fill: stockResult.can_fill,
+          status: stockResult.status,
+        }
+      : null,
+    quote_text: text,
     text,
   };
 }
