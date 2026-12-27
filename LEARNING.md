@@ -608,3 +608,38 @@ A timeout must not be treated like a rate limit.
 2. Run `npm test`. The test "does not retry a model timeout" should fail, because the fake task would run more than once.
 3. Put the retry rule back: only a 429 is retried.
 4. Run `npm test` again. It should pass. A hung model should fail once, not three times.
+
+## 2026-12-27 (AM) — Search the tin sizes, do not guess the mix
+
+27 December 2026, morning.
+
+### What was built
+
+Cheapest tin-size mix. This is the seventh Phase 2 feature.
+
+`recommendTinMix` in `src/tinMix.js` takes a `product_id` and a litre count. It finds every catalog row on the same paint line, then tries each count of the larger tin and fills the rest with the smaller tin. It keeps the mix that covers the litres at the lowest sample price. A tie goes to fewer tins, then to less leftover paint.
+
+For 9.8 L of Standard Matt, three 4 L tins cost ₦25,200. One 20 L tin costs ₦36,500. The tool returns the cheaper mix and a saving of ₦11,300. Exterior Acrylic has only a 20 L tin, so the mix is that one size and the saving is 0.
+
+`src/tools.js` offers `recommend_tin_mix`. The prompt tells the model to call it when the customer asks for the cheapest combination, or how to mix 20 L and 4 L tins.
+
+### The idea, in plain words
+
+A greedy rule says: buy the big tin first. For 9.8 L that buys one 20 L tin and stops. The cheaper answer is three small tins. Greedy is fast and sometimes wrong. With only two tin sizes, trying every sensible count of the big tin is a tiny search, and it finds the real cheapest mix.
+
+That search belongs in Node.js. The model is good at deciding that the customer wants a mix. It is a poor cashier. Prices, tin counts, and the comparison with buying only the requested size stay in a function a test can check.
+
+A small example from the test: 24 L of Standard Matt becomes 1 × 20 L plus 1 × 4 L, ₦44,900, instead of 2 × 20 L at ₦73,000.
+
+### Why this matters to an employer
+
+Pricing rules that look obvious can overcharge. A bounded search is easy to test, and it keeps the model from inventing a tin count. You can say: "The tin mix tries each count of the large tin and fills the rest with the small tin. The test checks that 9.8 L of matt is three 4 L tins, not one 20 L tin."
+
+### Try this yourself
+
+Buying the large tin first is the greedy mistake.
+
+1. In `mixFor`, when the paint has two sizes, return only the mix that uses `tinsNeeded(litres, large.tin_litres)` large tins and no small tins.
+2. Run `npm test`. The test "recommends three 4 L matt tins for 9.8 litres" should fail, because the greedy mix is one 20 L tin.
+3. Put the search back: try each large-tin count and fill the rest with the small tin.
+4. Run `npm test` again. It should pass. 9.8 L of matt should stay three 4 L tins.
