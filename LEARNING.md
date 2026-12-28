@@ -715,3 +715,40 @@ The safe-id check is the part to practise.
 2. Run `npm test`. The test "ignores an unsafe X-Request-Id and generates a fresh one" should fail, because `bad id` would now be reused.
 3. Put the original pattern back: `/^[A-Za-z0-9._-]{1,64}$/`.
 4. Run `npm test` again. It should pass. A header with a space should still be replaced by a new UUID.
+
+## 2026-12-28 (PM) — Let the current chat finish before the server stops
+
+28 December 2026, evening.
+
+### Start from the basics
+
+A Node process can be asked to stop. When you press `Ctrl+C` in the terminal, the operating system sends the process a signal named **SIGINT**. When a cloud host restarts an app, it usually sends **SIGTERM**. Both mean "please stop."
+
+Stopping can be abrupt. If Node is killed at once, a chat that was halfway through is dropped. `server.close()` is the polite version. The server stops accepting new connections, and it waits for the requests that are already running to finish. Then the callback runs.
+
+A second `Ctrl+C` should not start a second close. `server.close()` is already in progress. The shutdown function remembers that with a flag and returns if it is called again.
+
+A close that never finishes would leave the process hanging. A timer of 10 seconds is the deadline. The timer is cleared when close finishes, and `.unref()` means the timer itself does not keep Node alive after the work is done. If the timer wins, the process exits with code 1. If close reports an error, it also exits with code 1. A clean close exits with code 0.
+
+### What to read
+
+Read these in this order:
+
+1. `src/shutdown.js`: `createGracefulShutdown`, then `attachGracefulShutdown`.
+2. `src/server.js`: the bottom of the file, inside `if (isMain)`, where `attachGracefulShutdown({ server, log: console.log })` runs after `app.listen`. Tests import `createApp` and do not start that block.
+3. `test/shutdown.test.js`: the four cases. They pass a fake `exit` so the test process does not actually quit.
+
+### What was built
+
+Graceful shutdown. This is the tenth Phase 2 feature.
+
+`SIGINT` and `SIGTERM` now log the signal and call `server.close`. A second signal does not call close again. The tests check a clean exit, a duplicate signal, a timeout, and a close error.
+
+### What to code yourself
+
+The duplicate-signal guard is the part to practise.
+
+1. In `createGracefulShutdown`, remove the `if (closing) return;` line so a second call still reaches `server.close`.
+2. Run `npm test`. The test "calls server.close only once when the signal arrives twice" should fail.
+3. Put the guard back.
+4. Run `npm test` again. It should pass. A second `Ctrl+C` should not start a second close.
