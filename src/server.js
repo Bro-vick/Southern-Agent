@@ -6,7 +6,7 @@ import { runAgent, DEFAULT_MAX_ITERATIONS } from "./agent.js";
 import { getCatalog } from "./catalog.js";
 import { getStock } from "./stock.js";
 import { config } from "./config.js";
-import { requestLogger } from "./log.js";
+import { attachRequestId, requestLogger } from "./log.js";
 import { createMemoryStore, parseSessionId, parseUserMessage, trimToTokenBudget } from "./memory.js";
 import { createRateLimiter } from "./rateLimit.js";
 import { buildSystemPrompt } from "./prompt.js";
@@ -147,6 +147,7 @@ export function createApp({
     ? rateLimit
     : createRateLimiter({ now, ...(rateLimit ?? {}) });
   app.disable("x-powered-by");
+  app.use(attachRequestId());
   app.use(requestLogger({ log, now }));
   app.use(express.json({ limit: "48kb" }));
 
