@@ -678,3 +678,40 @@ The warning has to stay on the quote even when someone tries to swap it.
 2. Run `npm test`. The test "keeps the sample-price warning even if the caller tries to replace it" should fail.
 3. Put `SAMPLE_QUOTE_WARNING` back as the only ending.
 4. Run `npm test` again. It should pass. Every multi-room quote should still end with the sample-price warning.
+
+## 2026-12-28 (AM) — Give every request a name you can find again
+
+28 December 2026, morning.
+
+### Start from the basics
+
+An HTTP request is a message from the browser to the server. Besides the path and the body, it can carry **headers**: short labels such as `Content-Type: application/json`. A header is just a name and a value. The response can carry headers too. `X-Request-Id` is one of those labels. It is the name of this one request.
+
+Express **middleware** is a function that runs before the route. It receives `req`, `res`, and `next`. If it sets `req.requestId = "counter-42"`, every later function in that same request can read `req.requestId`. Calling `next()` means "I am done, continue." If middleware never calls `next()`, the route never runs.
+
+This build uses that pattern. Middleware chooses an id, stores it on `req`, and puts the same id on the response header. The logger, which runs when the response finishes, writes that id on the log line. A customer, or you, can then match the header to the log.
+
+A caller may send its own `X-Request-Id`. The server reuses it only when it is safe: 1 to 64 characters, and only letters, digits, dots, hyphens, and underscores. A space, a newline, or a longer value is ignored, and the server makes a fresh UUID. A newline in a log line could fake a second log entry. That is log injection. The check stops it.
+
+### What to read
+
+Read these in this order:
+
+1. `src/log.js`: `resolveRequestId`, then `attachRequestId`, then `formatRequestLog`, then `requestLogger`.
+2. `src/server.js`: the two lines in `createApp` that call `app.use(attachRequestId())` and then `app.use(requestLogger(...))`. The id middleware must run first, so the logger can read `req.requestId`.
+3. `test/log.test.js`: the `request ids` tests. They show a missing header, a safe header, and an unsafe header.
+
+### What was built
+
+Request ID. This is the ninth Phase 2 feature.
+
+Every response, including health, products, chat, sessions, and errors, now has an `X-Request-Id` header. The request log line ends with `req=<id>`. Chat bodies and secrets are still left out.
+
+### What to code yourself
+
+The safe-id check is the part to practise.
+
+1. In `src/log.js`, change `SAFE_REQUEST_ID` so that a space is allowed. For example, use `/^[A-Za-z0-9._ -]{1,64}$/`.
+2. Run `npm test`. The test "ignores an unsafe X-Request-Id and generates a fresh one" should fail, because `bad id` would now be reused.
+3. Put the original pattern back: `/^[A-Za-z0-9._-]{1,64}$/`.
+4. Run `npm test` again. It should pass. A header with a space should still be replaced by a new UUID.
