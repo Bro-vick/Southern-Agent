@@ -11,6 +11,7 @@ import { createMemoryStore, parseSessionId, parseUserMessage, trimToTokenBudget 
 import { createRateLimiter } from "./rateLimit.js";
 import { buildSystemPrompt } from "./prompt.js";
 import { createTools } from "./tools.js";
+import { attachGracefulShutdown } from "./shutdown.js";
 import { isTimeoutError, MODEL_TIMEOUT_MESSAGE } from "./timeout.js";
 import { validateChatBody } from "./validateChat.js";
 
@@ -302,4 +303,5 @@ if (isMain) {
     console.error(err.message);
     process.exitCode = 1;
   });
+  attachGracefulShutdown({ server, log: console.log });
 }
