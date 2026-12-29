@@ -399,6 +399,37 @@ describe("compare_products through the loop", () => {
   });
 });
 
+describe("find_paints_within_budget through the loop", () => {
+  const tools = createTools(getCatalog());
+
+  it("runs the budget search the model asked for", async () => {
+    const client = scriptedClient([
+      toolCallResponse("call_budget", "find_paints_within_budget", {
+        length_m: 5,
+        width_m: 4,
+        height_m: 3,
+        coats: 2,
+        doors: 1,
+        windows: 2,
+        budget_ngn: 25200,
+      }),
+      textResponse("Standard matt fits that budget at ₦25,200 on the sample list."),
+    ]);
+
+    const result = await runAgent({
+      client,
+      model: "test-model",
+      messages: [{ role: "user", content: "Which paints fit ₦25,200 for a 5 by 4 by 3 room?" }],
+      tools,
+    });
+
+    assert.equal(result.tools[0].name, "find_paints_within_budget");
+    assert.equal(result.tools[0].ok, true);
+    assert.equal(result.tools[0].result.matches[0].total_cost_ngn, 25200);
+    assert.equal(result.tools[0].result.matches[0].leftover_ngn, 0);
+  });
+});
+
 describe("check_stock through the loop", () => {
   const tools = createTools(getCatalog(), getStock());
 
@@ -417,7 +448,7 @@ describe("check_stock through the loop", () => {
 
     assert.deepEqual(
       client.requests[0].tools.map((tool) => tool.function.name),
-      ["search_products", "calculate_paint", "calculate_multi_room", "recommend_tin_mix", "compare_products", "check_stock", "draft_quote", "draft_multi_room_quote"],
+      ["search_products", "calculate_paint", "calculate_multi_room", "recommend_tin_mix", "find_paints_within_budget", "compare_products", "check_stock", "draft_quote", "draft_multi_room_quote"],
     );
     assert.equal(result.tools.length, 1);
     assert.equal(result.tools[0].name, "check_stock");
