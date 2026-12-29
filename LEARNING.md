@@ -752,3 +752,42 @@ The duplicate-signal guard is the part to practise.
 2. Run `npm test`. The test "calls server.close only once when the signal arrives twice" should fail.
 3. Put the guard back.
 4. Run `npm test` again. It should pass. A second `Ctrl+C` should not start a second close.
+
+## 2026-12-29 (AM) — Compare two paints with numbers, not guesses
+
+29 December 2026, morning.
+
+### Start from the basics
+
+A **variable** is a name for a value. `price` can hold `36500`.
+
+A **function** is a named set of steps. You give it values, and it gives a value back. `cheaper(100, 200)` can return which price is lower.
+
+**if / else** is a choice. If the first price is smaller, say the first one is cheaper. Else if the second is smaller, say the second one is cheaper. Else they are the same price.
+
+Southern Agent uses that same choice. `compare_products` looks up two catalog rows, divides to get the cost of covering one square metre, and then uses if / else to say which product is cheaper. A tie is its own answer. The model is not asked to do that division.
+
+### What to read
+
+Read these in this order:
+
+1. `src/compare.js`: `compareProducts`, then `publicComparison`.
+2. `src/tools.js`: the `compare_products` schema, and the `execute` branch that calls `compareProducts`.
+3. `src/prompt.js`: the one line that tells the model when to call `compare_products`.
+4. `test/compare.test.js`: the side-by-side numbers, the tie, and the rejected inputs.
+
+### What was built
+
+Product comparison. This is the eleventh Phase 2 feature.
+
+`compare_products` takes exactly two different catalog ids. It returns name, finish, use, tin size, sample price, and coverage for each, plus price per litre and sample cost per square metre for one coat. It also says which product is cheaper per square metre, or `tie`. The sample-data notice stays on the result. The same id twice, an unknown id, and malformed input are rejected.
+
+### What to code yourself
+
+Write this in your own practice folder. Do not change the Southern Agent files for this exercise.
+
+1. Create the folder `~/dev/js-basics` if it is not already there.
+2. In that folder, create a new file named `compare.js`.
+3. In `compare.js`, write a function that takes two prices. If the first price is lower, return that the first is cheaper. If the second price is lower, return that the second is cheaper. If they are equal, return `same price`.
+4. Call the function with a few pairs, including two equal prices, and print each result.
+5. Run it with `node compare.js`.
