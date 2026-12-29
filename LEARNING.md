@@ -791,3 +791,43 @@ Write this in your own practice folder. Do not change the Southern Agent files f
 3. In `compare.js`, write a function that takes two prices. If the first price is lower, return that the first is cheaper. If the second price is lower, return that the second is cheaper. If they are equal, return `same price`.
 4. Call the function with a few pairs, including two equal prices, and print each result.
 5. Run it with `node compare.js`.
+
+## 2026-12-29 (PM) — Keep the paints that fit the budget
+
+29 December 2026, evening.
+
+### Start from the basics
+
+A **budget** is the most you can spend. A **cost** is what one choice costs.
+
+If the cost is less than the budget, or equal to it, the choice fits. The money left is the budget minus the cost. If the cost is more than the budget, the choice does not fit. The extra needed is the cost minus the budget.
+
+An exact match still fits. A budget of 25200 and a cost of 25200 leaves 0. That is not a failure.
+
+Southern Agent does this for each paint line. It uses the room maths to get litres, then the tin-mix search to get the cheapest cost for that line. Lines that fit are listed cheapest first. If none fit, the result names the cheapest line and how much more is needed.
+
+### What to read
+
+Read these in this order:
+
+1. `src/budget.js`: `findPaintsWithinBudget`, then `readBudget`.
+2. `src/paint.js`: `calculatePaint`, which works out the litres for the room.
+3. `src/tinMix.js`: `recommendTinMix`, which prices the cheapest tin mix for those litres.
+4. `src/tools.js`: the `find_paints_within_budget` schema and its `execute` branch.
+5. `test/budget.test.js`: the exact-budget case, the shortfall case, and the rejected inputs.
+
+### What was built
+
+Budget search. This is the twelfth Phase 2 feature.
+
+`find_paints_within_budget` takes one room and a budget in naira. For each paint line it reuses `calculatePaint` and `recommendTinMix`. It returns the lines that fit, cheapest first, with the tin mix, the total cost, and the money left. If none fit, the list is empty and the result names the cheapest line and the shortfall. The sample-data notice stays on the result.
+
+### What to code yourself
+
+Write this in your own practice folder. Do not change the Southern Agent files for this exercise.
+
+1. Create the folder `~/dev/js-basics` if it is not already there.
+2. In that folder, create a new file named `budget.js`.
+3. In `budget.js`, write a function that takes a cost and a budget. If the cost is less than the budget, or equal to it, return how much money is left. If the cost is more than the budget, return how much more is needed.
+4. Call the function with a cost under the budget, a cost equal to the budget, and a cost over the budget. Print each result.
+5. Run it with `node budget.js`.

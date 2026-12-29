@@ -27,6 +27,7 @@ Catalog prices and warehouse counts are **sample data** for this project. They a
 - `calculate_multi_room`: several rooms priced as one purchase, so litres are summed before tins are rounded up
 - `recommend_tin_mix`: cheapest mix of 20 L and 4 L tins for one paint line
 - `compare_products`: two catalog products side by side, with price per litre and sample cost per square metre
+- `find_paints_within_budget`: paint lines whose cheapest tin mix fits a room budget, cheapest first
 - `check_stock`: sample warehouse count for one product, including whether a requested number of tins can be filled
 - `draft_quote`: a copyable sample quote for one room, with the paint maths, the warehouse line, and a fixed sample-price warning
 - `draft_multi_room_quote`: one copyable sample quote for several rooms, priced as a single purchase
@@ -114,6 +115,8 @@ src/timeout.js           Abort a Groq call that takes too long
 src/shutdown.js          Close the server on SIGINT and SIGTERM
 src/paint.js             Area, litres, tins, naira
 src/tinMix.js            Cheapest mix of tin sizes
+src/compare.js           Side-by-side product comparison
+src/budget.js            Paint lines that fit a room budget
 src/stock.js             Sample warehouse lookup
 src/quote.js             Copyable sample quote
 src/search.js            Catalog lookup by customer words
@@ -157,7 +160,7 @@ The page works without a key far enough to show the catalog. Sending a message t
 npm test
 ```
 
-`test/paint.test.js` checks the room maths against the table above, including two rooms that share one 20 L tin. `test/stock.test.js` checks the warehouse counts. `test/quote.test.js` checks the quote text and the warning, including a two-room quote. `test/search.test.js` checks which products a query returns. `test/agent.test.js` feeds a fake model that requests a tool, and checks that the loop runs that tool. `test/retry.test.js` makes the fake model return 429 once, then succeed, and checks that a 401 is not retried. `test/memory.test.js` checks that `DELETE /api/sessions/:id` forgets the old turns, that a bad session id is rejected, and that a session expires after its idle time or is dropped when the store is full. `test/log.test.js` checks health uptime, request ids, and that a request log line leaves the chat message out. `test/rateLimit.test.js` checks the per-IP chat limit with a fake clock. `test/timeout.test.js` checks that a hanging model is aborted and that the chat route returns 504. `test/tinMix.test.js` checks the cheapest 20 L and 4 L mix. `test/shutdown.test.js` checks a clean close, a duplicate signal, a timeout, and a close error. `test/compare.test.js` checks a side-by-side product comparison. Nothing in the suite calls Groq.
+`test/paint.test.js` checks the room maths against the table above, including two rooms that share one 20 L tin. `test/stock.test.js` checks the warehouse counts. `test/quote.test.js` checks the quote text and the warning, including a two-room quote. `test/search.test.js` checks which products a query returns. `test/agent.test.js` feeds a fake model that requests a tool, and checks that the loop runs that tool. `test/retry.test.js` makes the fake model return 429 once, then succeed, and checks that a 401 is not retried. `test/memory.test.js` checks that `DELETE /api/sessions/:id` forgets the old turns, that a bad session id is rejected, and that a session expires after its idle time or is dropped when the store is full. `test/log.test.js` checks health uptime, request ids, and that a request log line leaves the chat message out. `test/rateLimit.test.js` checks the per-IP chat limit with a fake clock. `test/timeout.test.js` checks that a hanging model is aborted and that the chat route returns 504. `test/tinMix.test.js` checks the cheapest 20 L and 4 L mix. `test/shutdown.test.js` checks a clean close, a duplicate signal, a timeout, and a close error. `test/compare.test.js` checks a side-by-side product comparison. `test/budget.test.js` checks which paint lines fit a room budget, including an exact budget. Nothing in the suite calls Groq.
 
 GitHub Actions (`.github/workflows/test.yml`) runs `npm test` on Node 20 for every push.
 
@@ -188,6 +191,7 @@ The first roadmap is done. These are the next small features.
 - [x] **Request ID.** Done in the 28 December 2026 AM build. Every response gets an `X-Request-Id` header, and the same id is written on the request log line. An unsafe incoming id is replaced.
 - [x] **Graceful shutdown.** Done in the 28 December 2026 PM build. `SIGINT` and `SIGTERM` close the server so current requests can finish. A second signal is ignored. A close that fails or times out exits with code 1.
 - [x] **Product comparison.** Done in the 29 December 2026 AM build. `compare_products` puts two catalog products side by side and says which is cheaper per square metre.
+- [x] **Budget search.** Done in the 29 December 2026 PM build. `find_paints_within_budget` returns the paint lines whose cheapest tin mix fits a room budget, or the cheapest line and the shortfall.
 
 ## Stack
 
