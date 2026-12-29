@@ -1,3 +1,4 @@
+import { findPaintsWithinBudget } from "./budget.js";
 import { compareProducts } from "./compare.js";
 import { calculateMultiRoom, calculatePaint, DEFAULT_PRODUCT_ID, MAX_ROOMS } from "./paint.js";
 import { draftMultiRoomQuote, draftQuote } from "./quote.js";
@@ -147,6 +148,31 @@ export function createTools(catalog, stock) {
       {
         type: "function",
         function: {
+          name: "find_paints_within_budget",
+          description:
+            "Find paint lines whose cheapest tin mix fits a budget for one rectangular room. Use this when the customer gives room measurements and a budget in naira. Measurements are metres. Ceilings are not included. Returns matching lines cheapest first, or the cheapest line and how much more is needed.",
+          parameters: {
+            type: "object",
+            properties: {
+              length_m: room.length_m,
+              width_m: room.width_m,
+              height_m: room.height_m,
+              coats: room.coats,
+              doors: room.doors,
+              windows: room.windows,
+              budget_ngn: {
+                type: "number",
+                description: "Budget in naira. Must be greater than 0.",
+              },
+            },
+            required: ["length_m", "width_m", "height_m", "budget_ngn"],
+            additionalProperties: false,
+          },
+        },
+      },
+      {
+        type: "function",
+        function: {
           name: "compare_products",
           description:
             "Compare exactly two different catalog products side by side. Returns name, finish, use, tin size, sample price, coverage, price per litre, and sample cost per square metre for one coat. Use this when the customer asks which of two paints is cheaper to cover a wall. Pass two product ids from search_products. Do not guess an id.",
@@ -269,6 +295,9 @@ export function createTools(catalog, stock) {
       }
       if (name === "compare_products") {
         return compareProducts(args ?? {}, catalog);
+      }
+      if (name === "find_paints_within_budget") {
+        return findPaintsWithinBudget(args ?? {}, catalog);
       }
       if (name === "check_stock") {
         return checkStock(args ?? {}, { catalog, stock });

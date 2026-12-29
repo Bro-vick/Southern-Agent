@@ -179,7 +179,11 @@ function toolCard(tool) {
           ? tool.ok
             ? "Product comparison · sample price"
             : "Product comparison"
-          : tool.ok
+          : tool.name === "find_paints_within_budget"
+            ? tool.ok
+              ? "Budget search · sample price"
+              : "Budget search"
+            : tool.ok
           ? "Paint calculator · sample price"
           : "Paint calculator";
 
@@ -195,6 +199,18 @@ function toolCard(tool) {
     const result = tool.result;
     const mix = (result.mix || []).map((row) => `${row.tins} × ${row.tin_litres} L`).join(" + ");
     line.textContent = `${mix} · ${formatNaira(result.total_cost_ngn)} · saves ${formatNaira(result.savings_ngn)}`;
+  } else if (tool.name === "find_paints_within_budget" && tool.result) {
+    const result = tool.result;
+    if (!result.matches?.length) {
+      const cheapest = result.cheapest_if_none_fit;
+      line.textContent = cheapest
+        ? `None fit · cheapest ${cheapest.name} · ${formatNaira(cheapest.shortfall_ngn)} more needed`
+        : "None fit";
+    } else {
+      line.textContent = result.matches
+        .map((item) => `${item.name} · ${formatNaira(item.total_cost_ngn)} · ${formatNaira(item.leftover_ngn)} left`)
+        .join(" · ");
+    }
   } else if (tool.name === "compare_products" && tool.result) {
     const result = tool.result;
     const rows = (result.products || []).map((product) => `${product.name} ${product.tin_litres} L · ₦${product.cost_per_m2_ngn} per m²`);
@@ -218,7 +234,7 @@ function appendAssistant(data) {
   const item = document.createElement("li");
   item.className = "bubble assistant";
   for (const tool of data.tools || []) {
-    if (tool.name === "calculate_paint" || tool.name === "calculate_multi_room" || tool.name === "recommend_tin_mix" || tool.name === "compare_products" || tool.name === "check_stock" || tool.name === "draft_quote" || tool.name === "draft_multi_room_quote" || tool.name === "search_products") {
+    if (tool.name === "calculate_paint" || tool.name === "calculate_multi_room" || tool.name === "recommend_tin_mix" || tool.name === "compare_products" || tool.name === "find_paints_within_budget" || tool.name === "check_stock" || tool.name === "draft_quote" || tool.name === "draft_multi_room_quote" || tool.name === "search_products") {
       item.append(toolCard(tool));
     }
   }
