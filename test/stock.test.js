@@ -100,6 +100,6 @@ describe("sample stock file", () => {
 
     const tools = createTools(catalog, stock);
     const names = tools.definitions.map((tool) => tool.function.name);
-    assert.deepEqual(names, ["search_products", "calculate_paint", "calculate_multi_room", "recommend_tin_mix", "check_stock", "draft_quote", "draft_multi_room_quote"]);
+    assert.deepEqual(names, ["search_products", "calculate_paint", "calculate_multi_room", "recommend_tin_mix", "compare_products", "check_stock", "draft_quote", "draft_multi_room_quote"]);
   });
 });

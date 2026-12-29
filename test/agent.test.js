@@ -373,6 +373,32 @@ describe("recommend_tin_mix through the loop", () => {
   });
 });
 
+describe("compare_products through the loop", () => {
+  const tools = createTools(getCatalog());
+
+  it("runs the product comparison the model asked for", async () => {
+    const client = scriptedClient([
+      toolCallResponse("call_compare", "compare_products", {
+        product_ids: ["southern-standard-matt-20", "southern-silk-20"],
+      }),
+      textResponse("On the sample list, standard matt is cheaper per square metre than silk."),
+    ]);
+
+    const result = await runAgent({
+      client,
+      model: "test-model",
+      messages: [{ role: "user", content: "Which is cheaper per square metre, matt or silk?" }],
+      tools,
+    });
+
+    assert.equal(result.tools[0].name, "compare_products");
+    assert.equal(result.tools[0].ok, true);
+    assert.equal(result.tools[0].result.cheaper_per_m2, "southern-standard-matt-20");
+    const tool = client.requests[1].messages.find((message) => message.role === "tool");
+    assert.equal(JSON.parse(tool.content).products[0].cost_per_m2_ngn, 182.5);
+  });
+});
+
 describe("check_stock through the loop", () => {
   const tools = createTools(getCatalog(), getStock());
 
@@ -391,7 +417,7 @@ describe("check_stock through the loop", () => {
 
     assert.deepEqual(
       client.requests[0].tools.map((tool) => tool.function.name),
-      ["search_products", "calculate_paint", "calculate_multi_room", "recommend_tin_mix", "check_stock", "draft_quote", "draft_multi_room_quote"],
+      ["search_products", "calculate_paint", "calculate_multi_room", "recommend_tin_mix", "compare_products", "check_stock", "draft_quote", "draft_multi_room_quote"],
     );
     assert.equal(result.tools.length, 1);
     assert.equal(result.tools[0].name, "check_stock");
