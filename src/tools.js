@@ -1,3 +1,4 @@
+import { compareProducts } from "./compare.js";
 import { calculateMultiRoom, calculatePaint, DEFAULT_PRODUCT_ID, MAX_ROOMS } from "./paint.js";
 import { draftMultiRoomQuote, draftQuote } from "./quote.js";
 import { DEFAULT_SEARCH_LIMIT, searchProducts } from "./search.js";
@@ -146,6 +147,28 @@ export function createTools(catalog, stock) {
       {
         type: "function",
         function: {
+          name: "compare_products",
+          description:
+            "Compare exactly two different catalog products side by side. Returns name, finish, use, tin size, sample price, coverage, price per litre, and sample cost per square metre for one coat. Use this when the customer asks which of two paints is cheaper to cover a wall. Pass two product ids from search_products. Do not guess an id.",
+          parameters: {
+            type: "object",
+            properties: {
+              product_ids: {
+                type: "array",
+                description: "Exactly two different catalog product ids.",
+                items: { type: "string" },
+                minItems: 2,
+                maxItems: 2,
+              },
+            },
+            required: ["product_ids"],
+            additionalProperties: false,
+          },
+        },
+      },
+      {
+        type: "function",
+        function: {
           name: "check_stock",
           description: `Look up how many tins of one catalog product are in the sample warehouse. Use this when the customer asks if a paint is in stock, how many tins are on hand, or whether a number of tins can be filled. ${LOW_STOCK_TINS} or fewer tins is low stock. Zero is out of stock. Do not use this to estimate how much paint a room needs.`,
           parameters: {
@@ -243,6 +266,9 @@ export function createTools(catalog, stock) {
       }
       if (name === "recommend_tin_mix") {
         return recommendTinMix(args ?? {}, catalog);
+      }
+      if (name === "compare_products") {
+        return compareProducts(args ?? {}, catalog);
       }
       if (name === "check_stock") {
         return checkStock(args ?? {}, { catalog, stock });

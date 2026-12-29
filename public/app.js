@@ -175,7 +175,11 @@ function toolCard(tool) {
         ? tool.ok
           ? "Tin mix · sample price"
           : "Tin mix"
-        : tool.ok
+        : tool.name === "compare_products"
+          ? tool.ok
+            ? "Product comparison · sample price"
+            : "Product comparison"
+          : tool.ok
           ? "Paint calculator · sample price"
           : "Paint calculator";
 
@@ -191,6 +195,14 @@ function toolCard(tool) {
     const result = tool.result;
     const mix = (result.mix || []).map((row) => `${row.tins} × ${row.tin_litres} L`).join(" + ");
     line.textContent = `${mix} · ${formatNaira(result.total_cost_ngn)} · saves ${formatNaira(result.savings_ngn)}`;
+  } else if (tool.name === "compare_products" && tool.result) {
+    const result = tool.result;
+    const rows = (result.products || []).map((product) => `${product.name} ${product.tin_litres} L · ₦${product.cost_per_m2_ngn} per m²`);
+    const cheaperProduct = (result.products || []).find((product) => product.id === result.cheaper_per_m2);
+    const cheaper = result.cheaper_per_m2 === "tie"
+      ? "same cost per m²"
+      : `cheaper: ${cheaperProduct?.name || result.cheaper_per_m2}`;
+    line.textContent = `${rows.join(" · ")} · ${cheaper}`;
   } else if (tool.result) {
     const result = tool.result;
     line.textContent = `${result.wall_area_m2} m² of wall · ${result.litres_needed} L · ${result.tins_needed} × ${result.tin_litres} L · ${formatNaira(result.total_cost_ngn)}`;
@@ -206,7 +218,7 @@ function appendAssistant(data) {
   const item = document.createElement("li");
   item.className = "bubble assistant";
   for (const tool of data.tools || []) {
-    if (tool.name === "calculate_paint" || tool.name === "calculate_multi_room" || tool.name === "recommend_tin_mix" || tool.name === "check_stock" || tool.name === "draft_quote" || tool.name === "draft_multi_room_quote" || tool.name === "search_products") {
+    if (tool.name === "calculate_paint" || tool.name === "calculate_multi_room" || tool.name === "recommend_tin_mix" || tool.name === "compare_products" || tool.name === "check_stock" || tool.name === "draft_quote" || tool.name === "draft_multi_room_quote" || tool.name === "search_products") {
       item.append(toolCard(tool));
     }
   }

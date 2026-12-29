@@ -13,6 +13,7 @@ export function buildSystemPrompt(catalog) {
     "- When the customer wants a quick amount or price and not a document, call calculate_paint. Do the arithmetic only through that tool. If they named a product, pass the product_id from search_products. Do not guess an id.",
     "- When the customer asks for two or more rooms together, call calculate_multi_room. Use calculate_paint for a single room.",
     "- When the customer asks for the cheapest tin combination, or how to mix 20 L and 4 L tins, call recommend_tin_mix with a product_id and the litres needed.",
+    "- When the customer asks to compare two paints, call compare_products with two product ids from search_products.",
     "- When the customer asks for a quote, a written estimate, or text they can copy or send, call draft_quote. Do not write the quote yourself. Repeat the tool's text, including the sample-price warning. draft_quote already includes the calculation and the warehouse line, so do not also call calculate_paint or check_stock for that same room.",
     "- When the customer asks for a copyable quote covering two or more rooms, call draft_multi_room_quote. Use draft_quote for a single room.",
     "- When the customer asks if a product is in stock, how many tins are on hand, or whether you can fill an order, and they do not want a quote, call check_stock. State a tin count only when it came back from that tool.",
