@@ -875,3 +875,46 @@ Write this in your own practice folder. Do not change the Southern Agent files f
 4. Write a `for` loop that prints each count.
 5. Inside the loop, if a count is zero, also print `out of stock`.
 6. Run it with `node stockLoop.js`.
+
+## 2026-12-30 (PM) — Keep only the paints that match a filter
+
+30 December 2026, evening.
+
+### Start from the basics
+
+A **for loop** can walk a list and keep only some items.
+
+```js
+for (let i = 0; i < paints.length; i += 1) {
+  // look at paints[i]
+}
+```
+
+Inside the loop, an **if** can ask a question. If the finish is `matt`, print the name. If it is not, skip that paint and go to the next one.
+
+`GET /api/products` already returned the sample catalog. This build adds that same idea: walk the products, keep a row when `finish` or `use` matches, and return an empty list when nothing matches. The model is not called.
+
+### What to read
+
+Read these in this order:
+
+1. `src/catalog.js`: `listProducts`, then `readFilter`.
+2. `src/server.js`: the thin `GET /api/products` route.
+3. `test/products.test.js`: no filter, one filter, both filters, no matches, and a rejected unknown key.
+4. `public/app.js`: `loadProducts`, which still reads this route for the sample tin list.
+
+### What was built
+
+Product list filters. This is the fourteenth Phase 2 feature.
+
+`GET /api/products` already existed. The nearest unbuilt piece was filtering. `listProducts` returns id, name, finish, use, colour, tin size, sample price, and coverage, plus the sample-data notice and currency. Optional `finish` and `use` filters are case-insensitive exact matches. An unknown query key or an empty value returns 400. A filter with no matches returns an empty list and 200. The route still gets an `X-Request-Id` and a request log line, and it is not counted by the chat rate limit.
+
+### What to code yourself
+
+Write this in your own practice folder. Do not change the Southern Agent files for this exercise.
+
+1. Create the folder `~/dev/js-basics` if it is not already there.
+2. In that folder, create a new file named `filterPaints.js`.
+3. In `filterPaints.js`, make an array of three paint objects. Each object has a `name` and a `finish`. Make at least one finish `matt`, and at least one finish something else.
+4. Write a `for` loop that prints only the names whose finish is `matt`.
+5. Run it with `node filterPaints.js`.
