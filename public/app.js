@@ -162,11 +162,16 @@ function toolCard(tool) {
   kicker.className = "tool-kicker";
   const line = document.createElement("p");
   const stockCheck = tool.name === "check_stock";
+  const orderStock = tool.name === "check_order_stock";
 
   kicker.textContent = stockCheck
     ? tool.ok
       ? "Stock check · sample warehouse"
       : "Stock check"
+    : orderStock
+      ? tool.ok
+        ? "Order stock · sample warehouse"
+        : "Order stock"
     : tool.name === "calculate_multi_room"
       ? tool.ok
         ? "Multi-room estimate · sample price"
@@ -188,10 +193,17 @@ function toolCard(tool) {
           : "Paint calculator";
 
   if (!tool.ok) {
-    line.textContent = tool.error || (stockCheck ? "The stock check could not finish." : "The calculator could not finish.");
+    line.textContent = tool.error || (stockCheck || orderStock ? "The stock check could not finish." : "The calculator could not finish.");
   } else if (stockCheck && tool.result) {
     const result = tool.result;
     line.textContent = `${result.tins_on_hand} on hand · asked for ${result.tins_requested} · ${result.status.split("_").join(" ")}`;
+  } else if (orderStock && tool.result) {
+    const result = tool.result;
+    const lines = (result.lines || []).map((row) => `${row.name} ${row.tin_litres} L · ${row.tins_on_hand} on hand · asked for ${row.tins_requested}`);
+    const short = (result.short_lines || []).map((row) => `${row.name} ${row.tin_litres} L short ${row.shortfall_tins}`);
+    line.textContent = result.can_fill_order
+      ? `Can fill · ${lines.join(" · ")}`
+      : `Cannot fill · ${short.join(" · ")}`;
   } else if (tool.name === "calculate_multi_room" && tool.result) {
     const result = tool.result;
     line.textContent = `${result.rooms?.length || 0} rooms · ${result.total_paintable_area_m2} m² of wall · ${result.total_litres} L · ${result.tins_needed} × ${result.product?.tin_litres} L · ${formatNaira(result.sample_cost_ngn)}`;
@@ -234,7 +246,7 @@ function appendAssistant(data) {
   const item = document.createElement("li");
   item.className = "bubble assistant";
   for (const tool of data.tools || []) {
-    if (tool.name === "calculate_paint" || tool.name === "calculate_multi_room" || tool.name === "recommend_tin_mix" || tool.name === "compare_products" || tool.name === "find_paints_within_budget" || tool.name === "check_stock" || tool.name === "draft_quote" || tool.name === "draft_multi_room_quote" || tool.name === "search_products") {
+    if (tool.name === "calculate_paint" || tool.name === "calculate_multi_room" || tool.name === "recommend_tin_mix" || tool.name === "compare_products" || tool.name === "find_paints_within_budget" || tool.name === "check_stock" || tool.name === "check_order_stock" || tool.name === "draft_quote" || tool.name === "draft_multi_room_quote" || tool.name === "search_products") {
       item.append(toolCard(tool));
     }
   }

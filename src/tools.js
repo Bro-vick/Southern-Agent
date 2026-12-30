@@ -3,7 +3,7 @@ import { compareProducts } from "./compare.js";
 import { calculateMultiRoom, calculatePaint, DEFAULT_PRODUCT_ID, MAX_ROOMS } from "./paint.js";
 import { draftMultiRoomQuote, draftQuote } from "./quote.js";
 import { DEFAULT_SEARCH_LIMIT, searchProducts } from "./search.js";
-import { checkStock, LOW_STOCK_TINS } from "./stock.js";
+import { checkOrderStock, checkStock, LOW_STOCK_TINS, MAX_ORDER_LINES } from "./stock.js";
 import { MAX_LITRES, recommendTinMix } from "./tinMix.js";
 
 /**
@@ -196,7 +196,7 @@ export function createTools(catalog, stock) {
         type: "function",
         function: {
           name: "check_stock",
-          description: `Look up how many tins of one catalog product are in the sample warehouse. Use this when the customer asks if a paint is in stock, how many tins are on hand, or whether a number of tins can be filled. ${LOW_STOCK_TINS} or fewer tins is low stock. Zero is out of stock. Do not use this to estimate how much paint a room needs.`,
+          description: `Look up how many tins of one catalog product are in the sample warehouse. Use this when the customer asks if a paint is in stock, how many tins are on hand, or whether a number of tins can be filled. ${LOW_STOCK_TINS} or fewer tins is low stock. Zero is out of stock. For several products or tin sizes together, use check_order_stock. Do not use this to estimate how much paint a room needs.`,
           parameters: {
             type: "object",
             properties: {
@@ -210,6 +210,39 @@ export function createTools(catalog, stock) {
               },
             },
             required: ["product_id"],
+            additionalProperties: false,
+          },
+        },
+      },
+      {
+        type: "function",
+        function: {
+          name: "check_order_stock",
+          description: `Check whether the sample warehouse can fill an order of several catalog products. Each line is a product id and a whole number of tins, such as a tin mix of 20 L and 4 L tins. Duplicate ids are added together. Use this when the customer asks if a multi-line order can be filled. At most ${MAX_ORDER_LINES} lines. Use check_stock for one product.`,
+          parameters: {
+            type: "object",
+            properties: {
+              lines: {
+                type: "array",
+                description: `One entry per product. At least 1 and at most ${MAX_ORDER_LINES}.`,
+                items: {
+                  type: "object",
+                  properties: {
+                    product_id: {
+                      type: "string",
+                      description: "Catalog product id returned by search_products. Do not guess an id.",
+                    },
+                    tins: {
+                      type: "integer",
+                      description: "Whole number of tins for this product. Must be greater than 0.",
+                    },
+                  },
+                  required: ["product_id", "tins"],
+                  additionalProperties: false,
+                },
+              },
+            },
+            required: ["lines"],
             additionalProperties: false,
           },
         },
@@ -301,6 +334,9 @@ export function createTools(catalog, stock) {
       }
       if (name === "check_stock") {
         return checkStock(args ?? {}, { catalog, stock });
+      }
+      if (name === "check_order_stock") {
+        return checkOrderStock(args ?? {}, { catalog, stock });
       }
       if (name === "draft_quote") {
         return draftQuote(args ?? {}, { catalog, stock });

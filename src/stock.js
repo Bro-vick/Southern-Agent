@@ -8,6 +8,9 @@ import { getCatalog } from "./catalog.js";
  */
 export const LOW_STOCK_TINS = 6;
 
+/** An order check accepts at most this many lines, before duplicate ids are merged. */
+export const MAX_ORDER_LINES = 10;
+
 export function loadStock(data, catalog) {
   if (!data || typeof data.notice !== "string" || !data.notice.toLowerCase().includes("sample")) {
     throw new Error("Stock notice must say this is sample data.");
@@ -147,5 +150,84 @@ export function checkStock(input = {}, { catalog, stock } = {}) {
     low_stock_tins: LOW_STOCK_TINS,
     status,
     summary: buildSummary({ product, onHand, requested, status, shortfall }),
+  };
+}
+
+function readOrderTins(value) {
+  if (typeof value === "boolean" || value == null || value === "") {
+    throw new Error("tins must be a whole number from 1 to 500.");
+  }
+  const number = typeof value === "number" ? value : typeof value === "string" ? Number(value.trim()) : NaN;
+  if (!Number.isInteger(number) || number < 1 || number > 500) {
+    throw new Error("tins must be a whole number from 1 to 500.");
+  }
+  return number;
+}
+
+/**
+ * Check several order lines against the sample warehouse.
+ * Duplicate product ids are merged by adding their tin counts first.
+ * Each merged line is then checked with checkStock.
+ *
+ * @param {{ lines?: object[] }} input
+ * @param {{ catalog: { products: object[] }, stock: { notice: string, items: object[] } }} sources
+ */
+export function checkOrderStock(input = {}, sources = {}) {
+  if (!sources.catalog?.products || !sources.stock?.items) {
+    throw new Error("A catalog and a stock list are required.");
+  }
+  if (!Array.isArray(input.lines) || input.lines.length === 0) {
+    throw new Error("lines must be a non-empty array.");
+  }
+  if (input.lines.length > MAX_ORDER_LINES) {
+    throw new Error(`lines must contain at most ${MAX_ORDER_LINES} lines.`);
+  }
+
+  const merged = [];
+  const indexById = new Map();
+
+  for (const line of input.lines) {
+    if (!line || typeof line !== "object" || Array.isArray(line)) {
+      throw new Error("Each order line must be an object.");
+    }
+    const tins = readOrderTins(line.tins);
+    const id = line.product_id;
+    const existing = typeof id === "string" ? indexById.get(id) : undefined;
+    if (existing != null) {
+      merged[existing].tins += tins;
+    } else {
+      if (typeof id === "string") indexById.set(id, merged.length);
+      merged.push({ product_id: id, tins });
+    }
+  }
+
+  const lines = merged.map((line) => {
+    const checked = checkStock({ product_id: line.product_id, tins: line.tins }, sources);
+    return {
+      product_id: checked.product.id,
+      name: checked.product.name,
+      tin_litres: checked.product.tin_litres,
+      tins_requested: checked.tins_requested,
+      tins_on_hand: checked.tins_on_hand,
+      can_fill: checked.can_fill,
+      shortfall_tins: checked.shortfall_tins,
+    };
+  });
+
+  const shortLines = lines
+    .filter((line) => !line.can_fill)
+    .map((line) => ({
+      product_id: line.product_id,
+      name: line.name,
+      tin_litres: line.tin_litres,
+      shortfall_tins: line.shortfall_tins,
+    }));
+
+  return {
+    sample_data: true,
+    stock_notice: sources.stock.notice,
+    can_fill_order: shortLines.length === 0,
+    lines: lines.map(({ shortfall_tins, ...line }) => line),
+    short_lines: shortLines,
   };
 }
