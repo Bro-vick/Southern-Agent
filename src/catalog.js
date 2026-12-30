@@ -55,6 +55,80 @@ export function loadCatalog(data) {
   return data;
 }
 
+const PUBLIC_PRODUCT_FIELDS = [
+  "id",
+  "name",
+  "finish",
+  "use",
+  "colour",
+  "tin_litres",
+  "price_ngn",
+  "coverage_m2_per_litre",
+];
+
+const ALLOWED_PRODUCT_QUERY = ["finish", "use"];
+
+function readFilter(query, key) {
+  if (!Object.prototype.hasOwnProperty.call(query, key)) return null;
+  const value = query[key];
+  if (Array.isArray(value) || typeof value !== "string" || value.trim() === "") {
+    throw Object.assign(new Error(`${key} must be a non-empty value.`), { status: 400 });
+  }
+  return value.trim();
+}
+
+/**
+ * Public catalog list for GET /api/products.
+ * finish and use are optional, case-insensitive exact matches.
+ *
+ * @param {{ notice: string, currency: string, products: object[] }} catalog
+ * @param {Record<string, unknown>} [query]
+ * @param {{ notice: string, items: object[] }} [stock]
+ */
+export function listProducts(catalog, query = {}, stock) {
+  if (!catalog || !Array.isArray(catalog.products)) {
+    throw new Error("A product catalog is required.");
+  }
+  if (!query || typeof query !== "object" || Array.isArray(query)) {
+    throw Object.assign(new Error("Query must be an object."), { status: 400 });
+  }
+
+  for (const key of Object.keys(query)) {
+    if (!ALLOWED_PRODUCT_QUERY.includes(key)) {
+      throw Object.assign(new Error(`Unknown query key "${key}". Use finish or use.`), { status: 400 });
+    }
+  }
+
+  const finish = readFilter(query, "finish");
+  const use = readFilter(query, "use");
+  const onHand = stock?.items
+    ? new Map(stock.items.map((item) => [item.product_id, item.tins_on_hand]))
+    : null;
+
+  const products = [];
+  for (const product of catalog.products) {
+    if (finish && product.finish.toLowerCase() !== finish.toLowerCase()) continue;
+    if (use && product.use.toLowerCase() !== use.toLowerCase()) continue;
+
+    const row = {};
+    for (const field of PUBLIC_PRODUCT_FIELDS) {
+      row[field] = product[field];
+    }
+    if (onHand) {
+      row.tins_on_hand = onHand.has(product.id) ? onHand.get(product.id) : null;
+    }
+    products.push(row);
+  }
+
+  const result = {
+    notice: catalog.notice,
+    currency: catalog.currency,
+    products,
+  };
+  if (stock?.notice) result.stock_notice = stock.notice;
+  return result;
+}
+
 let cachedCatalog;
 
 export function getCatalog() {

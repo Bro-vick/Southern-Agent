@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import OpenAI from "openai";
 import { runAgent, DEFAULT_MAX_ITERATIONS } from "./agent.js";
-import { getCatalog } from "./catalog.js";
+import { getCatalog, listProducts } from "./catalog.js";
 import { getStock } from "./stock.js";
 import { config } from "./config.js";
 import { attachRequestId, requestLogger } from "./log.js";
@@ -162,17 +162,16 @@ export function createApp({
     });
   });
 
-  app.get("/api/products", (_req, res) => {
-    const onHand = new Map(stock.items.map((item) => [item.product_id, item.tins_on_hand]));
-    res.json({
-      notice: catalog.notice,
-      stock_notice: stock.notice,
-      currency: catalog.currency,
-      products: catalog.products.map((product) => ({
-        ...product,
-        tins_on_hand: onHand.has(product.id) ? onHand.get(product.id) : null,
-      })),
-    });
+  app.get("/api/products", (req, res) => {
+    try {
+      res.json(listProducts(catalog, req.query, stock));
+    } catch (err) {
+      if (err?.status === 400) {
+        res.status(400).json({ error: err.message });
+        return;
+      }
+      throw err;
+    }
   });
 
   app.get("/api/sessions/:id", (req, res) => {
