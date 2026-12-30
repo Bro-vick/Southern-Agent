@@ -430,6 +430,36 @@ describe("find_paints_within_budget through the loop", () => {
   });
 });
 
+describe("check_order_stock through the loop", () => {
+  const tools = createTools(getCatalog(), getStock());
+
+  it("runs the order stock check the model asked for", async () => {
+    const client = scriptedClient([
+      toolCallResponse("call_order", "check_order_stock", {
+        lines: [
+          { product_id: "southern-silk-20", tins: 6 },
+          { product_id: "southern-silk-4", tins: 1 },
+        ],
+      }),
+      textResponse("The 20 litre silk can be filled. The 4 litre silk is out of stock in the sample warehouse."),
+    ]);
+
+    const result = await runAgent({
+      client,
+      model: "test-model",
+      messages: [{ role: "user", content: "Can you fill 6 tins of 20 litre silk and 1 tin of 4 litre silk?" }],
+      tools,
+    });
+
+    assert.equal(result.tools[0].name, "check_order_stock");
+    assert.equal(result.tools[0].ok, true);
+    assert.equal(result.tools[0].result.can_fill_order, false);
+    assert.equal(result.tools[0].result.lines[0].can_fill, true);
+    assert.equal(result.tools[0].result.short_lines[0].product_id, "southern-silk-4");
+    assert.equal(result.tools[0].result.short_lines[0].shortfall_tins, 1);
+  });
+});
+
 describe("check_stock through the loop", () => {
   const tools = createTools(getCatalog(), getStock());
 
@@ -448,7 +478,7 @@ describe("check_stock through the loop", () => {
 
     assert.deepEqual(
       client.requests[0].tools.map((tool) => tool.function.name),
-      ["search_products", "calculate_paint", "calculate_multi_room", "recommend_tin_mix", "find_paints_within_budget", "compare_products", "check_stock", "draft_quote", "draft_multi_room_quote"],
+      ["search_products", "calculate_paint", "calculate_multi_room", "recommend_tin_mix", "find_paints_within_budget", "compare_products", "check_stock", "check_order_stock", "draft_quote", "draft_multi_room_quote"],
     );
     assert.equal(result.tools.length, 1);
     assert.equal(result.tools[0].name, "check_stock");
