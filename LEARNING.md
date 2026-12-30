@@ -831,3 +831,47 @@ Write this in your own practice folder. Do not change the Southern Agent files f
 3. In `budget.js`, write a function that takes a cost and a budget. If the cost is less than the budget, or equal to it, return how much money is left. If the cost is more than the budget, return how much more is needed.
 4. Call the function with a cost under the budget, a cost equal to the budget, and a cost over the budget. Print each result.
 5. Run it with `node budget.js`.
+
+## 2026-12-30 (AM) — Check every line of an order with a loop
+
+30 December 2026, morning.
+
+### Start from the basics
+
+A **for loop** repeats the same steps once for each item. You write where to start, when to stop, and how to move forward.
+
+```js
+for (let i = 0; i < counts.length; i += 1) {
+  // counts[i] is the current item
+}
+```
+
+`i` starts at `0`, the first position. The loop runs while `i` is less than the length of the list. After each pass, `i += 1` moves to the next position.
+
+Southern Agent uses that idea for an order. `check_order_stock` walks the order lines, adds duplicate product ids together, then calls the existing stock lookup for each remaining line. If any line is short, the whole order cannot be filled.
+
+### What to read
+
+Read these in this order:
+
+1. `src/stock.js`: `checkStock`, then `checkOrderStock`.
+2. `src/tools.js`: the `check_order_stock` schema, and the `execute` branch that calls `checkOrderStock`.
+3. `src/prompt.js`: the line that tells the model when to call `check_order_stock`.
+4. `test/orderStock.test.js`: the exact-stock match, the zero-stock product, the duplicate ids, and the rejected inputs.
+
+### What was built
+
+Order stock check. This is the thirteenth Phase 2 feature.
+
+`check_order_stock` takes a list of order lines. Each line is a catalog product id and a whole number of tins. Duplicate ids are merged by adding their tin counts. Each merged line is checked with `checkStock`. The result lists tins requested, tins on hand, and whether that line can be filled, plus `can_fill_order` and the short lines. An empty list, an unknown id, a bad tin count, and more than 10 lines are rejected. The sample-data notice stays on the result.
+
+### What to code yourself
+
+Write this in your own practice folder. Do not change the Southern Agent files for this exercise.
+
+1. Create the folder `~/dev/js-basics` if it is not already there.
+2. In that folder, create a new file named `stockLoop.js`.
+3. In `stockLoop.js`, make an array of three tin counts on hand. Include at least one zero.
+4. Write a `for` loop that prints each count.
+5. Inside the loop, if a count is zero, also print `out of stock`.
+6. Run it with `node stockLoop.js`.
