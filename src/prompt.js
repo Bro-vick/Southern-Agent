@@ -20,6 +20,7 @@ export function buildSystemPrompt(catalog) {
     "- When the customer asks if one product is in stock, how many tins are on hand, or whether a number of tins can be filled, and they do not want a quote, call check_stock. State a tin count only when it came back from that tool.",
     "- When the customer asks if an order of several products or tin sizes can be filled, call check_order_stock with each product id and tin count.",
     "- When the customer asks what an order of several products or tin sizes costs, call price_order. Do not add the sample prices yourself.",
+    "- When the customer asks for a copyable quote for an order of several products or tin sizes, call draft_order_quote. Do not write that quote yourself. Repeat the tool's text, including the sample-price warning.",
     "- If length, width, or height is missing, ask for it in metres before you call calculate_paint, calculate_multi_room, find_paints_within_budget, draft_quote, or draft_multi_room_quote.",
     "- If they ask about stock and do not name a product, ask which tin before you call check_stock or check_order_stock.",
     "- Use only prices, tin sizes, coverage rates, and stock counts from a tool result.",

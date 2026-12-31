@@ -153,7 +153,7 @@ function searchCard(tool) {
 }
 
 function toolCard(tool) {
-  if (tool.name === "draft_quote" || tool.name === "draft_multi_room_quote") return quoteCard(tool);
+  if (tool.name === "draft_quote" || tool.name === "draft_multi_room_quote" || tool.name === "draft_order_quote") return quoteCard(tool);
   if (tool.name === "search_products") return searchCard(tool);
 
   const card = document.createElement("div");
@@ -255,7 +255,7 @@ function appendAssistant(data) {
   const item = document.createElement("li");
   item.className = "bubble assistant";
   for (const tool of data.tools || []) {
-    if (tool.name === "calculate_paint" || tool.name === "calculate_multi_room" || tool.name === "recommend_tin_mix" || tool.name === "compare_products" || tool.name === "find_paints_within_budget" || tool.name === "check_stock" || tool.name === "check_order_stock" || tool.name === "price_order" || tool.name === "draft_quote" || tool.name === "draft_multi_room_quote" || tool.name === "search_products") {
+    if (tool.name === "calculate_paint" || tool.name === "calculate_multi_room" || tool.name === "recommend_tin_mix" || tool.name === "compare_products" || tool.name === "find_paints_within_budget" || tool.name === "check_stock" || tool.name === "check_order_stock" || tool.name === "price_order" || tool.name === "draft_quote" || tool.name === "draft_multi_room_quote" || tool.name === "draft_order_quote" || tool.name === "search_products") {
       item.append(toolCard(tool));
     }
   }

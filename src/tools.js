@@ -1,7 +1,7 @@
 import { findPaintsWithinBudget } from "./budget.js";
 import { compareProducts } from "./compare.js";
 import { calculateMultiRoom, calculatePaint, DEFAULT_PRODUCT_ID, MAX_ROOMS } from "./paint.js";
-import { draftMultiRoomQuote, draftQuote } from "./quote.js";
+import { draftMultiRoomQuote, draftOrderQuote, draftQuote } from "./quote.js";
 import { DEFAULT_SEARCH_LIMIT, searchProducts } from "./search.js";
 import { priceOrder } from "./priceOrder.js";
 import { checkOrderStock, checkStock, LOW_STOCK_TINS, MAX_ORDER_LINES } from "./stock.js";
@@ -345,6 +345,43 @@ export function createTools(catalog, stock) {
           },
         },
       },
+      {
+        type: "function",
+        function: {
+          name: "draft_order_quote",
+          description: `Write a copyable sample quote for an order of several catalog products. It runs price_order, then formats one line per product, the totals, the warehouse line, and the sample-price warning. Use this when the customer asks for a copyable quote for a multi-line order. Use price_order for a quick total. At most ${MAX_ORDER_LINES} lines. Do not write the quote yourself.`,
+          parameters: {
+            type: "object",
+            properties: {
+              customer_name: {
+                type: "string",
+                description: "Name to print on the quote. Omit to use Customer.",
+              },
+              lines: {
+                type: "array",
+                description: `One entry per product. At least 1 and at most ${MAX_ORDER_LINES}.`,
+                items: {
+                  type: "object",
+                  properties: {
+                    product_id: {
+                      type: "string",
+                      description: "Catalog product id returned by search_products. Do not guess an id.",
+                    },
+                    tins: {
+                      type: "integer",
+                      description: "Whole number of tins for this product. Must be greater than 0.",
+                    },
+                  },
+                  required: ["product_id", "tins"],
+                  additionalProperties: false,
+                },
+              },
+            },
+            required: ["lines"],
+            additionalProperties: false,
+          },
+        },
+      },
     ],
 
     async execute(name, args) {
@@ -380,6 +417,9 @@ export function createTools(catalog, stock) {
       }
       if (name === "draft_multi_room_quote") {
         return draftMultiRoomQuote(args ?? {}, { catalog, stock });
+      }
+      if (name === "draft_order_quote") {
+        return draftOrderQuote(args ?? {}, { catalog, stock });
       }
       throw new Error(`Unknown tool: ${name}.`);
     },

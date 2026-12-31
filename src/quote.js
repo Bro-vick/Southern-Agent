@@ -1,4 +1,5 @@
 import { calculateMultiRoom, calculatePaint, formatNaira } from "./paint.js";
+import { priceOrder } from "./priceOrder.js";
 import { checkStock } from "./stock.js";
 
 /**
@@ -208,6 +209,73 @@ export function draftMultiRoomQuote(input = {}, { catalog, stock } = {}) {
         }
       : null,
     quote_text: text,
+    text,
+  };
+}
+
+function orderStockPhrase(priced) {
+  if (priced.can_fill_order) {
+    return "Sample warehouse: this order can be filled.";
+  }
+  const short = priced.short_lines
+    .map((line) => `${line.name} ${line.tin_litres} L is short ${line.shortfall_tins} ${tinWord(line.shortfall_tins)}`)
+    .join("; ");
+  return `Sample warehouse: cannot fill. ${short}.`;
+}
+
+function renderOrderQuote({ customerName, priced }) {
+  const lines = [
+    "Southern Paints Nigerian Limited",
+    "Port Harcourt",
+    "Sample quote",
+    "",
+    `For: ${customerName}`,
+    "",
+  ];
+
+  for (const line of priced.lines) {
+    lines.push(
+      `${line.name}, ${line.tin_litres} L: ${line.tins} ${tinWord(line.tins)} × ${formatNaira(line.unit_price_ngn)} = ${formatNaira(line.line_total_ngn)}`,
+    );
+  }
+
+  lines.push(
+    "",
+    `Total tins: ${priced.total_tins}`,
+    `Total litres: ${priced.total_litres}`,
+    `Sample total: ${formatNaira(priced.sample_grand_total_ngn)}`,
+    "",
+    orderStockPhrase(priced),
+    "",
+    SAMPLE_QUOTE_WARNING,
+  );
+  return lines.join("\n");
+}
+
+/**
+ * Copyable sample quote for a multi-line order.
+ * Pricing and stock come from priceOrder. This function only formats the text.
+ *
+ * @param {{ lines?: object[], customer_name?: string }} input
+ * @param {{ catalog: object, stock: object }} sources
+ */
+export function draftOrderQuote(input = {}, sources = {}) {
+  const priced = priceOrder(input, sources);
+  const customerName = readCustomerName(input.customer_name);
+  const text = renderOrderQuote({ customerName, priced });
+
+  if (!text.includes(SAMPLE_QUOTE_WARNING)) {
+    throw new Error("Quote text is missing the sample-price warning.");
+  }
+
+  return {
+    sample_data: true,
+    warning: SAMPLE_QUOTE_WARNING,
+    customer_name: customerName,
+    total_tins: priced.total_tins,
+    total_litres: priced.total_litres,
+    sample_grand_total_ngn: priced.sample_grand_total_ngn,
+    can_fill_order: priced.can_fill_order,
     text,
   };
 }
