@@ -3,6 +3,7 @@ import { compareProducts } from "./compare.js";
 import { calculateMultiRoom, calculatePaint, DEFAULT_PRODUCT_ID, MAX_ROOMS } from "./paint.js";
 import { draftMultiRoomQuote, draftQuote } from "./quote.js";
 import { DEFAULT_SEARCH_LIMIT, searchProducts } from "./search.js";
+import { priceOrder } from "./priceOrder.js";
 import { checkOrderStock, checkStock, LOW_STOCK_TINS, MAX_ORDER_LINES } from "./stock.js";
 import { MAX_LITRES, recommendTinMix } from "./tinMix.js";
 
@@ -250,6 +251,39 @@ export function createTools(catalog, stock) {
       {
         type: "function",
         function: {
+          name: "price_order",
+          description: `Price an order of several catalog products from the sample list. Each line is a product id and a whole number of tins. Duplicate ids are added together. Returns line totals, total tins, total litres, the sample grand total, and whether the warehouse can fill the order. Use this when the customer asks what a multi-line order costs. At most ${MAX_ORDER_LINES} lines. Do not add the prices yourself.`,
+          parameters: {
+            type: "object",
+            properties: {
+              lines: {
+                type: "array",
+                description: `One entry per product. At least 1 and at most ${MAX_ORDER_LINES}.`,
+                items: {
+                  type: "object",
+                  properties: {
+                    product_id: {
+                      type: "string",
+                      description: "Catalog product id returned by search_products. Do not guess an id.",
+                    },
+                    tins: {
+                      type: "integer",
+                      description: "Whole number of tins for this product. Must be greater than 0.",
+                    },
+                  },
+                  required: ["product_id", "tins"],
+                  additionalProperties: false,
+                },
+              },
+            },
+            required: ["lines"],
+            additionalProperties: false,
+          },
+        },
+      },
+      {
+        type: "function",
+        function: {
           name: "draft_quote",
           description:
             "Write a copyable sample quote for one room. It runs the same paint calculation as calculate_paint, adds the sample warehouse line for the tins on the quote, and always ends with the sample-price warning. Use this when the customer asks for a quote, a written estimate, or text they can copy or send. Do not also call calculate_paint for the same room. For a quick number with no document, use calculate_paint.",
@@ -337,6 +371,9 @@ export function createTools(catalog, stock) {
       }
       if (name === "check_order_stock") {
         return checkOrderStock(args ?? {}, { catalog, stock });
+      }
+      if (name === "price_order") {
+        return priceOrder(args ?? {}, { catalog, stock });
       }
       if (name === "draft_quote") {
         return draftQuote(args ?? {}, { catalog, stock });

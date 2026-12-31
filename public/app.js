@@ -163,6 +163,7 @@ function toolCard(tool) {
   const line = document.createElement("p");
   const stockCheck = tool.name === "check_stock";
   const orderStock = tool.name === "check_order_stock";
+  const priceOrder = tool.name === "price_order";
 
   kicker.textContent = stockCheck
     ? tool.ok
@@ -172,6 +173,10 @@ function toolCard(tool) {
       ? tool.ok
         ? "Order stock · sample warehouse"
         : "Order stock"
+    : priceOrder
+      ? tool.ok
+        ? "Order price · sample price"
+        : "Order price"
     : tool.name === "calculate_multi_room"
       ? tool.ok
         ? "Multi-room estimate · sample price"
@@ -193,7 +198,7 @@ function toolCard(tool) {
           : "Paint calculator";
 
   if (!tool.ok) {
-    line.textContent = tool.error || (stockCheck || orderStock ? "The stock check could not finish." : "The calculator could not finish.");
+    line.textContent = tool.error || (stockCheck || orderStock ? "The stock check could not finish." : priceOrder ? "The order price could not finish." : "The calculator could not finish.");
   } else if (stockCheck && tool.result) {
     const result = tool.result;
     line.textContent = `${result.tins_on_hand} on hand · asked for ${result.tins_requested} · ${result.status.split("_").join(" ")}`;
@@ -204,6 +209,10 @@ function toolCard(tool) {
     line.textContent = result.can_fill_order
       ? `Can fill · ${lines.join(" · ")}`
       : `Cannot fill · ${short.join(" · ")}`;
+  } else if (priceOrder && tool.result) {
+    const result = tool.result;
+    const fill = result.can_fill_order ? "can fill" : "cannot fill";
+    line.textContent = `${result.total_tins} tins · ${result.total_litres} L · ${formatNaira(result.sample_grand_total_ngn)} · ${fill}`;
   } else if (tool.name === "calculate_multi_room" && tool.result) {
     const result = tool.result;
     line.textContent = `${result.rooms?.length || 0} rooms · ${result.total_paintable_area_m2} m² of wall · ${result.total_litres} L · ${result.tins_needed} × ${result.product?.tin_litres} L · ${formatNaira(result.sample_cost_ngn)}`;
@@ -246,7 +255,7 @@ function appendAssistant(data) {
   const item = document.createElement("li");
   item.className = "bubble assistant";
   for (const tool of data.tools || []) {
-    if (tool.name === "calculate_paint" || tool.name === "calculate_multi_room" || tool.name === "recommend_tin_mix" || tool.name === "compare_products" || tool.name === "find_paints_within_budget" || tool.name === "check_stock" || tool.name === "check_order_stock" || tool.name === "draft_quote" || tool.name === "draft_multi_room_quote" || tool.name === "search_products") {
+    if (tool.name === "calculate_paint" || tool.name === "calculate_multi_room" || tool.name === "recommend_tin_mix" || tool.name === "compare_products" || tool.name === "find_paints_within_budget" || tool.name === "check_stock" || tool.name === "check_order_stock" || tool.name === "price_order" || tool.name === "draft_quote" || tool.name === "draft_multi_room_quote" || tool.name === "search_products") {
       item.append(toolCard(tool));
     }
   }
