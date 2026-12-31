@@ -918,3 +918,48 @@ Write this in your own practice folder. Do not change the Southern Agent files f
 3. In `filterPaints.js`, make an array of three paint objects. Each object has a `name` and a `finish`. Make at least one finish `matt`, and at least one finish something else.
 4. Write a `for` loop that prints only the names whose finish is `matt`.
 5. Run it with `node filterPaints.js`.
+
+## 2026-12-31 (AM) — Add each line into a running total
+
+31 December 2026, morning.
+
+### Start from the basics
+
+A **running total** starts at 0. A **for loop** walks the lines. On each pass, you add that line's amount to the total.
+
+```js
+let total = 0;
+for (let i = 0; i < lineTotals.length; i += 1) {
+  total = total + lineTotals[i];
+}
+```
+
+After the last line, `total` holds the sum. The model is not asked to add the naira figures.
+
+Southern Agent does this in `priceOrder`. It first calls `checkOrderStock`, so the lines are already merged and checked. Then a loop prices each line and adds that line total into `grandTotal`. That is the running total.
+
+### What to read
+
+Read these in this order:
+
+1. `src/priceOrder.js`: `priceOrder`, and the loop that adds `lineTotal` into `grandTotal`.
+2. `src/stock.js`: `checkOrderStock`, which `priceOrder` reuses for validation and stock.
+3. `src/tools.js`: the `price_order` schema, and the `execute` branch that calls `priceOrder`.
+4. `test/priceOrder.test.js`: duplicate ids, a short-stock order that is still priced, and rejected input.
+
+### What was built
+
+Order pricing. This is the fifteenth Phase 2 feature.
+
+`price_order` takes the same order lines as `check_order_stock`. It reuses that validation and stock check. Each line returns the product name, tins, unit sample price, and line total. The result also has total tins, total litres, the sample grand total, `can_fill_order`, and any short lines. A short-stock order is still priced. The sample-data notice and a short sample-price warning stay on the result.
+
+### What to code yourself
+
+Write this in your own practice folder. Do not change the Southern Agent files for this exercise.
+
+1. Create the folder `~/dev/js-basics` if it is not already there.
+2. In that folder, create a new file named `orderTotal.js`.
+3. In `orderTotal.js`, make an array of three line totals in naira.
+4. Write a `for` loop that adds them into a running total.
+5. Print the total.
+6. Run it with `node orderTotal.js`.
