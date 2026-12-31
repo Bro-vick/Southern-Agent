@@ -963,3 +963,46 @@ Write this in your own practice folder. Do not change the Southern Agent files f
 4. Write a `for` loop that adds them into a running total.
 5. Print the total.
 6. Run it with `node orderTotal.js`.
+
+## 2026-12-31 (PM) — Write one quote line per product in a loop
+
+31 December 2026, evening.
+
+### Start from the basics
+
+A **for loop** can also build text, one line at a time.
+
+```js
+for (let i = 0; i < items.length; i += 1) {
+  // print one line for items[i]
+}
+```
+
+Each pass looks at one item. The loop does not stop until every item has had its turn.
+
+This morning, `priceOrder` used a loop to add a running total. This evening, `draftOrderQuote` uses a loop to write the quote. After `priceOrder` returns the priced lines, the loop adds one quote line per product: the name, the tin count, the unit sample price, and the line total.
+
+### What to read
+
+Read these in this order:
+
+1. `src/quote.js`: `draftOrderQuote`, then `renderOrderQuote`, and the loop that writes each product line.
+2. `src/priceOrder.js`: `priceOrder`, which `draftOrderQuote` reuses for validation and pricing.
+3. `src/tools.js`: the `draft_order_quote` schema, and the `execute` branch that calls `draftOrderQuote`.
+4. `test/orderQuote.test.js`: duplicate ids, naira formatting, a short-stock order, and rejected input.
+
+### What was built
+
+Order copyable quote. This is the sixteenth Phase 2 feature.
+
+`draft_order_quote` takes the same order lines as `price_order`. It reuses that pricing, so the maths is not written twice. The result is one plain-text sample quote: a heading, one line per product, total tins, total litres, the grand total, a warehouse line, and the same fixed sample-price warning the other quotes use. A short-stock order still gets a quote.
+
+### What to code yourself
+
+Write this in your own practice folder. Do not change the Southern Agent files for this exercise.
+
+1. Create the folder `~/dev/js-basics` if it is not already there.
+2. In that folder, create a new file named `quoteLines.js`.
+3. In `quoteLines.js`, make an array of three objects. Each object has a `name` and a `tins` count.
+4. Write a `for` loop that prints one line per item, like `Silk: 2 tins`.
+5. Run it with `node quoteLines.js`.
