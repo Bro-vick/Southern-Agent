@@ -430,6 +430,35 @@ describe("find_paints_within_budget through the loop", () => {
   });
 });
 
+describe("draft_order_quote through the loop", () => {
+  const tools = createTools(getCatalog(), getStock());
+
+  it("runs the order quote the model asked for", async () => {
+    const client = scriptedClient([
+      toolCallResponse("call_order_quote", "draft_order_quote", {
+        customer_name: "Ada Obi",
+        lines: [
+          { product_id: "southern-standard-matt-20", tins: 1 },
+          { product_id: "southern-standard-matt-20", tins: 1 },
+        ],
+      }),
+      textResponse("Here is the sample quote for Ada Obi."),
+    ]);
+
+    const result = await runAgent({
+      client,
+      model: "test-model",
+      messages: [{ role: "user", content: "Draft a quote for Ada Obi for two 20 litre matt tins." }],
+      tools,
+    });
+
+    assert.equal(result.tools[0].name, "draft_order_quote");
+    assert.equal(result.tools[0].ok, true);
+    assert.match(result.tools[0].result.text, /₦73,000/);
+    assert.match(result.tools[0].result.text, /Sample prices only/);
+  });
+});
+
 describe("price_order through the loop", () => {
   const tools = createTools(getCatalog(), getStock());
 
@@ -507,7 +536,7 @@ describe("check_stock through the loop", () => {
 
     assert.deepEqual(
       client.requests[0].tools.map((tool) => tool.function.name),
-      ["search_products", "calculate_paint", "calculate_multi_room", "recommend_tin_mix", "find_paints_within_budget", "compare_products", "check_stock", "check_order_stock", "price_order", "draft_quote", "draft_multi_room_quote"],
+      ["search_products", "calculate_paint", "calculate_multi_room", "recommend_tin_mix", "find_paints_within_budget", "compare_products", "check_stock", "check_order_stock", "price_order", "draft_quote", "draft_multi_room_quote", "draft_order_quote"],
     );
     assert.equal(result.tools.length, 1);
     assert.equal(result.tools[0].name, "check_stock");
