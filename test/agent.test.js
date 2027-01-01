@@ -430,6 +430,30 @@ describe("find_paints_within_budget through the loop", () => {
   });
 });
 
+describe("suggest_restock through the loop", () => {
+  const tools = createTools(getCatalog(), getStock());
+
+  it("runs the restock suggestion the model asked for", async () => {
+    const client = scriptedClient([
+      toolCallResponse("call_restock", "suggest_restock", {}),
+      textResponse("A suggestion, not a purchase order: order 20 tins of 4 litre silk."),
+    ]);
+
+    const result = await runAgent({
+      client,
+      model: "test-model",
+      messages: [{ role: "user", content: "What should we restock?" }],
+      tools,
+    });
+
+    assert.equal(result.tools[0].name, "suggest_restock");
+    assert.equal(result.tools[0].ok, true);
+    assert.equal(result.tools[0].result.lines[0].tins_to_order, 20);
+    assert.equal(result.tools[0].result.sample_total_ngn, 284000);
+    assert.match(result.tools[0].result.note, /suggestion/);
+  });
+});
+
 describe("list_low_stock through the loop", () => {
   const tools = createTools(getCatalog(), getStock());
 
@@ -560,7 +584,7 @@ describe("check_stock through the loop", () => {
 
     assert.deepEqual(
       client.requests[0].tools.map((tool) => tool.function.name),
-      ["search_products", "calculate_paint", "calculate_multi_room", "recommend_tin_mix", "find_paints_within_budget", "compare_products", "check_stock", "check_order_stock", "price_order", "list_low_stock", "draft_quote", "draft_multi_room_quote", "draft_order_quote"],
+      ["search_products", "calculate_paint", "calculate_multi_room", "recommend_tin_mix", "find_paints_within_budget", "compare_products", "check_stock", "check_order_stock", "price_order", "list_low_stock", "suggest_restock", "draft_quote", "draft_multi_room_quote", "draft_order_quote"],
     );
     assert.equal(result.tools.length, 1);
     assert.equal(result.tools[0].name, "check_stock");
