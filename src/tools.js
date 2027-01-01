@@ -4,7 +4,7 @@ import { calculateMultiRoom, calculatePaint, DEFAULT_PRODUCT_ID, MAX_ROOMS } fro
 import { draftMultiRoomQuote, draftOrderQuote, draftQuote } from "./quote.js";
 import { DEFAULT_SEARCH_LIMIT, searchProducts } from "./search.js";
 import { priceOrder } from "./priceOrder.js";
-import { checkOrderStock, checkStock, LOW_STOCK_TINS, MAX_ORDER_LINES } from "./stock.js";
+import { checkOrderStock, checkStock, DEFAULT_LOW_STOCK_THRESHOLD, listLowStock, LOW_STOCK_TINS, MAX_LOW_STOCK_THRESHOLD, MAX_ORDER_LINES } from "./stock.js";
 import { MAX_LITRES, recommendTinMix } from "./tinMix.js";
 
 /**
@@ -284,6 +284,23 @@ export function createTools(catalog, stock) {
       {
         type: "function",
         function: {
+          name: "list_low_stock",
+          description: `List sample catalog products whose tins on hand are at or below a threshold. Use this when the customer asks what is running low or out of stock and they do not name one product. threshold is optional, defaults to ${DEFAULT_LOW_STOCK_THRESHOLD}, and must be a whole number from 0 to ${MAX_LOW_STOCK_THRESHOLD}. Lowest stock comes first. A missing stock row counts as 0.`,
+          parameters: {
+            type: "object",
+            properties: {
+              threshold: {
+                type: "integer",
+                description: `Keep products with this many tins or fewer. Defaults to ${DEFAULT_LOW_STOCK_THRESHOLD}. Whole number from 0 to ${MAX_LOW_STOCK_THRESHOLD}.`,
+              },
+            },
+            additionalProperties: false,
+          },
+        },
+      },
+      {
+        type: "function",
+        function: {
           name: "draft_quote",
           description:
             "Write a copyable sample quote for one room. It runs the same paint calculation as calculate_paint, adds the sample warehouse line for the tins on the quote, and always ends with the sample-price warning. Use this when the customer asks for a quote, a written estimate, or text they can copy or send. Do not also call calculate_paint for the same room. For a quick number with no document, use calculate_paint.",
@@ -411,6 +428,9 @@ export function createTools(catalog, stock) {
       }
       if (name === "price_order") {
         return priceOrder(args ?? {}, { catalog, stock });
+      }
+      if (name === "list_low_stock") {
+        return listLowStock(args ?? {}, { catalog, stock });
       }
       if (name === "draft_quote") {
         return draftQuote(args ?? {}, { catalog, stock });

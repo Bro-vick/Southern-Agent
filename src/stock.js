@@ -11,6 +11,11 @@ export const LOW_STOCK_TINS = 6;
 /** An order check accepts at most this many lines, before duplicate ids are merged. */
 export const MAX_ORDER_LINES = 10;
 
+/** Default tin count used by list_low_stock when the caller omits a threshold. */
+export const DEFAULT_LOW_STOCK_THRESHOLD = 5;
+
+export const MAX_LOW_STOCK_THRESHOLD = 100;
+
 export function loadStock(data, catalog) {
   if (!data || typeof data.notice !== "string" || !data.notice.toLowerCase().includes("sample")) {
     throw new Error("Stock notice must say this is sample data.");
@@ -229,5 +234,54 @@ export function checkOrderStock(input = {}, sources = {}) {
     can_fill_order: shortLines.length === 0,
     lines: lines.map(({ shortfall_tins, ...line }) => line),
     short_lines: shortLines,
+  };
+}
+
+function readThreshold(value) {
+  if (value == null || value === "") return DEFAULT_LOW_STOCK_THRESHOLD;
+  if (typeof value === "boolean") {
+    throw new Error(`threshold must be a whole number from 0 to ${MAX_LOW_STOCK_THRESHOLD}.`);
+  }
+  const number = typeof value === "number" ? value : typeof value === "string" ? Number(value.trim()) : NaN;
+  if (!Number.isInteger(number) || number < 0 || number > MAX_LOW_STOCK_THRESHOLD) {
+    throw new Error(`threshold must be a whole number from 0 to ${MAX_LOW_STOCK_THRESHOLD}.`);
+  }
+  return number;
+}
+
+function tinsOnHand(stock, productId) {
+  const row = stock.items.find((item) => item.product_id === productId);
+  return row ? row.tins_on_hand : 0;
+}
+
+/**
+ * List sample catalog products at or below a tin threshold.
+ * A missing stock row counts as 0. Lowest stock comes first.
+ *
+ * @param {{ threshold?: number }} input
+ * @param {{ catalog: { products: object[] }, stock: { notice: string, items: object[] } }} sources
+ */
+export function listLowStock(input = {}, { catalog, stock } = {}) {
+  if (!catalog?.products || !stock?.items) {
+    throw new Error("A catalog and a stock list are required.");
+  }
+
+  const threshold = readThreshold(input.threshold);
+  const products = catalog.products
+    .map((product) => ({
+      product_id: product.id,
+      name: product.name,
+      tin_litres: product.tin_litres,
+      tins_on_hand: tinsOnHand(stock, product.id),
+    }))
+    .filter((product) => product.tins_on_hand <= threshold)
+    .sort((a, b) => a.tins_on_hand - b.tins_on_hand || a.name.localeCompare(b.name) || a.tin_litres - b.tin_litres);
+
+  return {
+    sample_data: true,
+    stock_notice: stock.notice,
+    threshold,
+    count: products.length,
+    products,
   };
 }
