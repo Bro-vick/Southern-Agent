@@ -1048,3 +1048,47 @@ Write this in your own practice folder. Do not change the Southern Agent files f
 4. Use `filter` to keep the objects with fewer than 5 tins.
 5. Print the names of those objects.
 6. Run it with `node lowStock.js`.
+
+## 2027-01-01 (PM) — Make a restock line for each low product with map
+
+1 January 2027, evening.
+
+### Start from the basics
+
+This morning you used **filter**. Filter keeps some items and drops the rest. The items that stay are unchanged.
+
+**map** is different. Map makes a new array by changing each item. Every item gets a turn. The new array has the same length as the old one.
+
+```js
+const needed = counts.map((tins) => 20 - tins);
+```
+
+If `counts` is `[0, 6, 18]`, `needed` is `[20, 14, 2]`. Filter would have kept or dropped those numbers. Map turns each number into a new number.
+
+Southern Agent uses map in `suggestRestock`. First `listLowStock` filters the catalog down to the low products. Then map turns each low product into a restock line: tins to order, and the sample cost of that restock.
+
+### What to read
+
+Read these in this order:
+
+1. `src/stock.js`: `suggestRestock`, and the `map` call that builds each restock line.
+2. `src/stock.js`: `listLowStock`, which `suggestRestock` reuses.
+3. `src/tools.js`: the `suggest_restock` schema, and the `execute` branch that calls `suggestRestock`.
+4. `test/restock.test.js`: defaults, a custom target, a rejected target, a zero-stock product, and an empty result.
+
+### What was built
+
+Restock suggestion. This is the eighteenth Phase 2 feature.
+
+`suggest_restock` takes an optional threshold, with the same rules as `list_low_stock`, and an optional `target_tins` from 1 to 200. The default target is 20, and it must be greater than the threshold. Each low product becomes a line with tins on hand, tins to order, and the sample cost in integer naira. The result also has total tins to order, the sample total cost, the sample-data notice, and a note that this is a suggestion, not a purchase order.
+
+### What to code yourself
+
+Write this in your own practice folder. Do not change the Southern Agent files for this exercise.
+
+1. Create the folder `~/dev/js-basics` if it is not already there.
+2. In that folder, create a new file named `restock.js`.
+3. In `restock.js`, make an array of three tin counts on hand.
+4. Use `map` to make a new array of how many tins each count needs to reach 20.
+5. Print the new array.
+6. Run it with `node restock.js`.
