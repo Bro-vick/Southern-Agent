@@ -16,6 +16,13 @@ export const DEFAULT_LOW_STOCK_THRESHOLD = 5;
 
 export const MAX_LOW_STOCK_THRESHOLD = 100;
 
+/** Default restock target used by suggest_restock when the caller omits target_tins. */
+export const DEFAULT_RESTOCK_TARGET = 20;
+
+export const MAX_RESTOCK_TARGET = 200;
+
+export const RESTOCK_NOTE = "This is a suggestion, not a purchase order.";
+
 export function loadStock(data, catalog) {
   if (!data || typeof data.notice !== "string" || !data.notice.toLowerCase().includes("sample")) {
     throw new Error("Stock notice must say this is sample data.");
@@ -283,5 +290,64 @@ export function listLowStock(input = {}, { catalog, stock } = {}) {
     threshold,
     count: products.length,
     products,
+  };
+}
+
+function readTargetTins(value) {
+  if (value == null || value === "") return DEFAULT_RESTOCK_TARGET;
+  if (typeof value === "boolean") {
+    throw new Error(`target_tins must be a whole number from 1 to ${MAX_RESTOCK_TARGET}.`);
+  }
+  const number = typeof value === "number" ? value : typeof value === "string" ? Number(value.trim()) : NaN;
+  if (!Number.isInteger(number) || number < 1 || number > MAX_RESTOCK_TARGET) {
+    throw new Error(`target_tins must be a whole number from 1 to ${MAX_RESTOCK_TARGET}.`);
+  }
+  return number;
+}
+
+/**
+ * Suggest a restock for products at or below the low-stock threshold.
+ * Reuses listLowStock, then maps each low product to tins to order.
+ *
+ * @param {{ threshold?: number, target_tins?: number }} input
+ * @param {{ catalog: { notice: string, products: object[] }, stock: { notice: string, items: object[] } }} sources
+ */
+export function suggestRestock(input = {}, sources = {}) {
+  const low = listLowStock({ threshold: input.threshold }, sources);
+  const target = readTargetTins(input.target_tins);
+  if (target <= low.threshold) {
+    throw new Error("target_tins must be greater than the threshold.");
+  }
+
+  const lines = low.products.map((product) => {
+    const catalogProduct = sources.catalog.products.find((item) => item.id === product.product_id);
+    const tinsToOrder = target - product.tins_on_hand;
+    return {
+      product_id: product.product_id,
+      name: product.name,
+      tin_litres: product.tin_litres,
+      tins_on_hand: product.tins_on_hand,
+      tins_to_order: tinsToOrder,
+      sample_cost_ngn: tinsToOrder * catalogProduct.price_ngn,
+    };
+  });
+
+  let totalTins = 0;
+  let sampleTotal = 0;
+  for (const line of lines) {
+    totalTins += line.tins_to_order;
+    sampleTotal += line.sample_cost_ngn;
+  }
+
+  return {
+    sample_data: true,
+    stock_notice: sources.stock.notice,
+    price_notice: sources.catalog.notice,
+    note: RESTOCK_NOTE,
+    threshold: low.threshold,
+    target_tins: target,
+    lines,
+    total_tins_to_order: totalTins,
+    sample_total_ngn: sampleTotal,
   };
 }

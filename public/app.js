@@ -165,6 +165,7 @@ function toolCard(tool) {
   const orderStock = tool.name === "check_order_stock";
   const priceOrder = tool.name === "price_order";
   const lowStock = tool.name === "list_low_stock";
+  const restock = tool.name === "suggest_restock";
 
   kicker.textContent = stockCheck
     ? tool.ok
@@ -182,6 +183,10 @@ function toolCard(tool) {
       ? tool.ok
         ? "Low stock · sample warehouse"
         : "Low stock"
+    : restock
+      ? tool.ok
+        ? "Restock suggestion · sample price"
+        : "Restock suggestion"
     : tool.name === "calculate_multi_room"
       ? tool.ok
         ? "Multi-room estimate · sample price"
@@ -203,7 +208,7 @@ function toolCard(tool) {
           : "Paint calculator";
 
   if (!tool.ok) {
-    line.textContent = tool.error || (stockCheck || orderStock || lowStock ? "The stock check could not finish." : priceOrder ? "The order price could not finish." : "The calculator could not finish.");
+    line.textContent = tool.error || (stockCheck || orderStock || lowStock || restock ? "The stock check could not finish." : priceOrder ? "The order price could not finish." : "The calculator could not finish.");
   } else if (stockCheck && tool.result) {
     const result = tool.result;
     line.textContent = `${result.tins_on_hand} on hand · asked for ${result.tins_requested} · ${result.status.split("_").join(" ")}`;
@@ -224,6 +229,11 @@ function toolCard(tool) {
     line.textContent = result.count
       ? `${result.count} at or below ${result.threshold} · ${rows.join(" · ")}`
       : `None at or below ${result.threshold}`;
+  } else if (restock && tool.result) {
+    const result = tool.result;
+    line.textContent = result.lines?.length
+      ? `${result.total_tins_to_order} tins to order · ${formatNaira(result.sample_total_ngn)} · suggestion only`
+      : "Nothing to restock · suggestion only";
   } else if (tool.name === "calculate_multi_room" && tool.result) {
     const result = tool.result;
     line.textContent = `${result.rooms?.length || 0} rooms · ${result.total_paintable_area_m2} m² of wall · ${result.total_litres} L · ${result.tins_needed} × ${result.product?.tin_litres} L · ${formatNaira(result.sample_cost_ngn)}`;
@@ -266,7 +276,7 @@ function appendAssistant(data) {
   const item = document.createElement("li");
   item.className = "bubble assistant";
   for (const tool of data.tools || []) {
-    if (tool.name === "calculate_paint" || tool.name === "calculate_multi_room" || tool.name === "recommend_tin_mix" || tool.name === "compare_products" || tool.name === "find_paints_within_budget" || tool.name === "check_stock" || tool.name === "check_order_stock" || tool.name === "price_order" || tool.name === "list_low_stock" || tool.name === "draft_quote" || tool.name === "draft_multi_room_quote" || tool.name === "draft_order_quote" || tool.name === "search_products") {
+    if (tool.name === "calculate_paint" || tool.name === "calculate_multi_room" || tool.name === "recommend_tin_mix" || tool.name === "compare_products" || tool.name === "find_paints_within_budget" || tool.name === "check_stock" || tool.name === "check_order_stock" || tool.name === "price_order" || tool.name === "list_low_stock" || tool.name === "suggest_restock" || tool.name === "draft_quote" || tool.name === "draft_multi_room_quote" || tool.name === "draft_order_quote" || tool.name === "search_products") {
       item.append(toolCard(tool));
     }
   }
