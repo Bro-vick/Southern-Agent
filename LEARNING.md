@@ -1006,3 +1006,45 @@ Write this in your own practice folder. Do not change the Southern Agent files f
 3. In `quoteLines.js`, make an array of three objects. Each object has a `name` and a `tins` count.
 4. Write a `for` loop that prints one line per item, like `Silk: 2 tins`.
 5. Run it with `node quoteLines.js`.
+
+## 2027-01-01 (AM) — Keep the low-stock paints with filter
+
+1 January 2027, morning.
+
+### Start from the basics
+
+**filter** is an array method. It walks the list and keeps an item only when a test function returns true.
+
+```js
+const low = paints.filter((paint) => paint.tins < 5);
+```
+
+The test function receives one paint. If `paint.tins < 5` is true, that paint stays in the new array. If it is false, that paint is left out. The original array does not change.
+
+Southern Agent uses filter in `listLowStock`. After each catalog product is given a tin count, filter keeps the products whose `tins_on_hand` is at or below the threshold. The test is `product.tins_on_hand <= threshold`. Then sort puts the lowest stock first.
+
+### What to read
+
+Read these in this order:
+
+1. `src/stock.js`: `listLowStock`, and the `filter` call whose test is `product.tins_on_hand <= threshold`.
+2. `src/tools.js`: the `list_low_stock` schema, and the `execute` branch that calls `listLowStock`.
+3. `src/prompt.js`: the line that tells the model when to call `list_low_stock`.
+4. `test/lowStock.test.js`: the default threshold, the exact-threshold boundary, threshold 0, a missing stock row, and rejected input.
+
+### What was built
+
+Low-stock list. This is the seventeenth Phase 2 feature.
+
+`list_low_stock` takes an optional whole-number threshold from 0 to 100. The default is 5. It returns the sample catalog products whose tins on hand are at or below that threshold, lowest stock first, each with product id, name, tin size, and tins on hand, plus a count and the sample-data notice. A product with no stock row counts as 0. A bad threshold is rejected.
+
+### What to code yourself
+
+Write this in your own practice folder. Do not change the Southern Agent files for this exercise.
+
+1. Create the folder `~/dev/js-basics` if it is not already there.
+2. In that folder, create a new file named `lowStock.js`.
+3. In `lowStock.js`, make an array of three objects. Each object has a `name` and a `tins` count. Make at least one count fewer than 5.
+4. Use `filter` to keep the objects with fewer than 5 tins.
+5. Print the names of those objects.
+6. Run it with `node lowStock.js`.
