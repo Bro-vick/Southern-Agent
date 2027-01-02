@@ -22,7 +22,7 @@ function resolveProduct(products, productId) {
   return product;
 }
 
-function publicComparison(product) {
+export function publicComparison(product) {
   const pricePerLitre = round2(product.price_ngn / product.tin_litres);
   const costPerM2 = round2(product.price_ngn / (product.tin_litres * product.coverage_m2_per_litre));
   return {

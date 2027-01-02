@@ -4,6 +4,7 @@ import { calculateMultiRoom, calculatePaint, DEFAULT_PRODUCT_ID, MAX_ROOMS } fro
 import { draftMultiRoomQuote, draftOrderQuote, draftQuote } from "./quote.js";
 import { DEFAULT_SEARCH_LIMIT, searchProducts } from "./search.js";
 import { priceOrder } from "./priceOrder.js";
+import { rankPaintsByValue } from "./rank.js";
 import { checkOrderStock, checkStock, DEFAULT_LOW_STOCK_THRESHOLD, DEFAULT_RESTOCK_TARGET, listLowStock, LOW_STOCK_TINS, MAX_LOW_STOCK_THRESHOLD, MAX_ORDER_LINES, MAX_RESTOCK_TARGET, suggestRestock } from "./stock.js";
 import { MAX_LITRES, recommendTinMix } from "./tinMix.js";
 
@@ -301,6 +302,28 @@ export function createTools(catalog, stock) {
       {
         type: "function",
         function: {
+          name: "rank_paints_by_value",
+          description:
+            "Rank sample catalog products by sample cost per square metre for one coat, cheapest first. Optional finish and use filters are case-insensitive exact matches. Use this when the customer asks which paint is the best value or cheapest to cover a wall. Returns at most 10 lines. Do not do the division yourself.",
+          parameters: {
+            type: "object",
+            properties: {
+              finish: {
+                type: "string",
+                description: "Optional finish filter, such as matt or silk. Case-insensitive exact match.",
+              },
+              use: {
+                type: "string",
+                description: "Optional use filter, such as interior walls. Case-insensitive exact match.",
+              },
+            },
+            additionalProperties: false,
+          },
+        },
+      },
+      {
+        type: "function",
+        function: {
           name: "suggest_restock",
           description: `Suggest how many tins to order for sample products at or below a stock threshold. Use this when the customer asks what to restock or how many tins to buy to refill the warehouse. threshold defaults to ${DEFAULT_LOW_STOCK_THRESHOLD}. target_tins defaults to ${DEFAULT_RESTOCK_TARGET} and must be greater than the threshold. This is a suggestion, not a purchase order.`,
           parameters: {
@@ -455,6 +478,9 @@ export function createTools(catalog, stock) {
       }
       if (name === "suggest_restock") {
         return suggestRestock(args ?? {}, { catalog, stock });
+      }
+      if (name === "rank_paints_by_value") {
+        return rankPaintsByValue(args ?? {}, catalog);
       }
       if (name === "draft_quote") {
         return draftQuote(args ?? {}, { catalog, stock });

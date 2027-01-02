@@ -166,6 +166,7 @@ function toolCard(tool) {
   const priceOrder = tool.name === "price_order";
   const lowStock = tool.name === "list_low_stock";
   const restock = tool.name === "suggest_restock";
+  const rankValue = tool.name === "rank_paints_by_value";
 
   kicker.textContent = stockCheck
     ? tool.ok
@@ -187,6 +188,10 @@ function toolCard(tool) {
       ? tool.ok
         ? "Restock suggestion · sample price"
         : "Restock suggestion"
+    : rankValue
+      ? tool.ok
+        ? "Value ranking · sample price"
+        : "Value ranking"
     : tool.name === "calculate_multi_room"
       ? tool.ok
         ? "Multi-room estimate · sample price"
@@ -234,6 +239,10 @@ function toolCard(tool) {
     line.textContent = result.lines?.length
       ? `${result.total_tins_to_order} tins to order · ${formatNaira(result.sample_total_ngn)} · suggestion only`
       : "Nothing to restock · suggestion only";
+  } else if (rankValue && tool.result) {
+    const result = tool.result;
+    const rows = (result.lines || []).map((line) => `${line.name} ${line.tin_litres} L · ₦${line.cost_per_m2_ngn} per m²`);
+    line.textContent = result.count ? rows.join(" · ") : "No matching paints";
   } else if (tool.name === "calculate_multi_room" && tool.result) {
     const result = tool.result;
     line.textContent = `${result.rooms?.length || 0} rooms · ${result.total_paintable_area_m2} m² of wall · ${result.total_litres} L · ${result.tins_needed} × ${result.product?.tin_litres} L · ${formatNaira(result.sample_cost_ngn)}`;
@@ -276,7 +285,7 @@ function appendAssistant(data) {
   const item = document.createElement("li");
   item.className = "bubble assistant";
   for (const tool of data.tools || []) {
-    if (tool.name === "calculate_paint" || tool.name === "calculate_multi_room" || tool.name === "recommend_tin_mix" || tool.name === "compare_products" || tool.name === "find_paints_within_budget" || tool.name === "check_stock" || tool.name === "check_order_stock" || tool.name === "price_order" || tool.name === "list_low_stock" || tool.name === "suggest_restock" || tool.name === "draft_quote" || tool.name === "draft_multi_room_quote" || tool.name === "draft_order_quote" || tool.name === "search_products") {
+    if (tool.name === "calculate_paint" || tool.name === "calculate_multi_room" || tool.name === "recommend_tin_mix" || tool.name === "compare_products" || tool.name === "find_paints_within_budget" || tool.name === "check_stock" || tool.name === "check_order_stock" || tool.name === "price_order" || tool.name === "list_low_stock" || tool.name === "suggest_restock" || tool.name === "rank_paints_by_value" || tool.name === "draft_quote" || tool.name === "draft_multi_room_quote" || tool.name === "draft_order_quote" || tool.name === "search_products") {
       item.append(toolCard(tool));
     }
   }
