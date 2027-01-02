@@ -100,6 +100,6 @@ describe("sample stock file", () => {
 
     const tools = createTools(catalog, stock);
     const names = tools.definitions.map((tool) => tool.function.name);
-    assert.deepEqual(names, ["search_products", "calculate_paint", "calculate_multi_room", "recommend_tin_mix", "find_paints_within_budget", "compare_products", "check_stock", "check_order_stock", "price_order", "list_low_stock", "rank_paints_by_value", "suggest_restock", "draft_quote", "draft_multi_room_quote", "draft_order_quote"]);
+    assert.deepEqual(names, ["search_products", "calculate_paint", "calculate_multi_room", "recommend_tin_mix", "find_paints_within_budget", "compare_products", "check_stock", "check_order_stock", "price_order", "list_low_stock", "rank_paints_by_value", "inventory_summary", "suggest_restock", "draft_quote", "draft_multi_room_quote", "draft_order_quote"]);
   });
 });
