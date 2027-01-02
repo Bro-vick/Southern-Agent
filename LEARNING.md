@@ -1135,3 +1135,47 @@ Write this in your own practice folder. Do not change the Southern Agent files f
 4. Use `map` to make a new array of price per litre for each object.
 5. Print the new array.
 6. Run it with `node pricePerLitre.js`.
+
+## 2027-01-02 (PM) — Add up the warehouse with reduce
+
+2 January 2027, evening.
+
+### Start from the basics
+
+**reduce** walks through an array and builds up one result.
+
+On 31 December you used a `for` loop and a running total. You started `total` at 0, then added each line. `reduce` does that same job. The starting value is the second argument. Here it is `0`.
+
+```js
+const total = counts.reduce((sum, tins) => sum + tins, 0);
+```
+
+`sum` is the running total so far. `tins` is the current item. After the last item, `reduce` returns the finished total.
+
+Southern Agent uses reduce in `inventorySummary`. After `listProducts` filters the catalog, reduce starts from zeros and adds each product's tins, litres, and sample value. A second reduce builds the per-finish breakdown, starting from an empty object `{}`.
+
+### What to read
+
+Read these in this order:
+
+1. `src/stock.js`: `inventorySummary`, and the `reduce` call whose starting value is the object of zeros.
+2. `src/catalog.js`: `listProducts`, which `inventorySummary` reuses for the finish and use filters.
+3. `src/tools.js`: the `inventory_summary` schema, and the `execute` branch that calls `inventorySummary`.
+4. `test/inventory.test.js`: no filter, a filter, no matches, a missing stock row, the per-finish breakdown, and a rejected filter.
+
+### What was built
+
+Inventory summary. This is the twentieth Phase 2 feature.
+
+`inventory_summary` takes optional `finish` and `use` filters, with the same matching rules as `listProducts`. It returns product count, total tins on hand, total litres on hand, sample stock value in integer naira, the count of out-of-stock products, and a per-finish breakdown of tins and value. A product with no stock row counts as 0. The sample-data notice stays on the result. A bad filter is rejected.
+
+### What to code yourself
+
+Write this in your own practice folder. Do not change the Southern Agent files for this exercise.
+
+1. Create the folder `~/dev/js-basics` if it is not already there.
+2. In that folder, create a new file named `totalTins.js`.
+3. In `totalTins.js`, make an array of three tin counts.
+4. Use `reduce` with a starting value of `0` to add them up.
+5. Print the total.
+6. Run it with `node totalTins.js`.
