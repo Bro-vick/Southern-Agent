@@ -1092,3 +1092,46 @@ Write this in your own practice folder. Do not change the Southern Agent files f
 4. Use `map` to make a new array of how many tins each count needs to reach 20.
 5. Print the new array.
 6. Run it with `node restock.js`.
+
+## 2027-01-02 (AM) — Turn each paint into a value line with map
+
+2 January 2027, morning.
+
+### Start from the basics
+
+**map** makes a new array by changing each item. It does not change the original array.
+
+```js
+const perLitre = paints.map((paint) => paint.price / paint.litres);
+```
+
+Each paint gets a turn. The new array has one price-per-litre number for each paint. The original `paints` array stays as it was.
+
+Yesterday, map turned each low-stock product into a restock line. Today, `rankPaintsByValue` uses map to turn each filtered product into a value line: price per litre, and sample cost per square metre. After map, sort puts the cheapest per square metre first.
+
+### What to read
+
+Read these in this order:
+
+1. `src/rank.js`: `rankPaintsByValue`, and the `map` call that builds each value line.
+2. `src/catalog.js`: `listProducts`, which `rankPaintsByValue` reuses for the finish and use filters.
+3. `src/compare.js`: `publicComparison`, the helper that computes price per litre and cost per square metre.
+4. `src/tools.js`: the `rank_paints_by_value` schema, and the `execute` branch that calls `rankPaintsByValue`.
+5. `test/rank.test.js`: no filter, one filter, sort order, a stable tie, no matches, and a rejected filter.
+
+### What was built
+
+Value ranking. This is the nineteenth Phase 2 feature.
+
+`rank_paints_by_value` takes optional `finish` and `use` filters, with the same matching rules as `listProducts`. Each matching product becomes a line with product id, name, finish, tin size, sample price, price per litre, and sample cost per square metre for one coat. The lines are sorted cheapest per square metre first. At most 10 lines are returned, with a count and the sample-data notice. No matches returns an empty list. A bad filter is rejected.
+
+### What to code yourself
+
+Write this in your own practice folder. Do not change the Southern Agent files for this exercise.
+
+1. Create the folder `~/dev/js-basics` if it is not already there.
+2. In that folder, create a new file named `pricePerLitre.js`.
+3. In `pricePerLitre.js`, make an array of three objects. Each object has a `name`, a `price`, and `litres`.
+4. Use `map` to make a new array of price per litre for each object.
+5. Print the new array.
+6. Run it with `node pricePerLitre.js`.
