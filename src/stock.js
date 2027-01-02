@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { getCatalog } from "./catalog.js";
+import { getCatalog, listProducts } from "./catalog.js";
 
 /**
  * Sample warehouse lookup. Pure function: no network and no model.
@@ -349,5 +349,76 @@ export function suggestRestock(input = {}, sources = {}) {
     lines,
     total_tins_to_order: totalTins,
     sample_total_ngn: sampleTotal,
+  };
+}
+
+function toolFilterQuery(input) {
+  const query = {};
+  if (Object.prototype.hasOwnProperty.call(input, "finish")) query.finish = input.finish;
+  if (Object.prototype.hasOwnProperty.call(input, "use")) query.use = input.use;
+  return query;
+}
+
+/**
+ * Sample warehouse summary for the filtered catalog.
+ * Totals are built with reduce. A missing stock row counts as 0.
+ *
+ * @param {{ finish?: string, use?: string }} input
+ * @param {{ catalog: object, stock: object }} sources
+ */
+export function inventorySummary(input = {}, { catalog, stock } = {}) {
+  if (!catalog?.products || !stock?.items) {
+    throw new Error("A catalog and a stock list are required.");
+  }
+
+  let listed;
+  try {
+    listed = listProducts(catalog, toolFilterQuery(input), stock);
+  } catch (err) {
+    if (err?.status === 400) throw new Error(err.message);
+    throw err;
+  }
+
+  const rows = listed.products.map((product) => {
+    const tins = product.tins_on_hand == null ? 0 : product.tins_on_hand;
+    return {
+      finish: product.finish,
+      tins_on_hand: tins,
+      litres_on_hand: tins * product.tin_litres,
+      sample_value_ngn: tins * product.price_ngn,
+    };
+  });
+
+  const totals = rows.reduce(
+    (sum, row) => ({
+      product_count: sum.product_count + 1,
+      total_tins_on_hand: sum.total_tins_on_hand + row.tins_on_hand,
+      total_litres_on_hand: sum.total_litres_on_hand + row.litres_on_hand,
+      sample_stock_value_ngn: sum.sample_stock_value_ngn + row.sample_value_ngn,
+      out_of_stock_count: sum.out_of_stock_count + (row.tins_on_hand === 0 ? 1 : 0),
+    }),
+    {
+      product_count: 0,
+      total_tins_on_hand: 0,
+      total_litres_on_hand: 0,
+      sample_stock_value_ngn: 0,
+      out_of_stock_count: 0,
+    },
+  );
+
+  const byFinish = rows.reduce((groups, row) => {
+    const current = groups[row.finish] ?? { finish: row.finish, tins_on_hand: 0, sample_value_ngn: 0 };
+    current.tins_on_hand += row.tins_on_hand;
+    current.sample_value_ngn += row.sample_value_ngn;
+    groups[row.finish] = current;
+    return groups;
+  }, {});
+
+  return {
+    sample_data: true,
+    stock_notice: stock.notice,
+    price_notice: catalog.notice,
+    ...totals,
+    by_finish: Object.values(byFinish),
   };
 }

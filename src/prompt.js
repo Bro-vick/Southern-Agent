@@ -24,6 +24,7 @@ export function buildSystemPrompt(catalog) {
     "- When the customer asks what is running low or out of stock, and they do not name one product, call list_low_stock.",
     "- When the customer asks what to restock, or how many tins to order to refill low stock, call suggest_restock. Say it is a suggestion, not a purchase order.",
     "- When the customer asks which paint is the best value or cheapest per square metre, call rank_paints_by_value.",
+    "- When the customer asks how much sample stock is on hand overall, or by finish, call inventory_summary.",
     "- If length, width, or height is missing, ask for it in metres before you call calculate_paint, calculate_multi_room, find_paints_within_budget, draft_quote, or draft_multi_room_quote.",
     "- If they ask about stock for one product and do not name it, ask which tin before you call check_stock or check_order_stock.",
     "- Use only prices, tin sizes, coverage rates, and stock counts from a tool result.",
